@@ -8,6 +8,7 @@ import {
   computeCircularFogMetrics,
   computeTileFogAlpha
 } from '../../.test-build/src/render/IsoArenaRenderer.js';
+import { computeRingSpawnPosition } from '../../.test-build/src/scenes/ArenaScene.js';
 import { createGameBootstrapConfig, toPhaserConfig } from '../../.test-build/src/config/gameConfig.js';
 
 function createMockGraphics() {
@@ -109,4 +110,32 @@ test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => 
   const renderer = new IsoArenaRenderer(mock, cfg);
   renderer.renderArena({ x: 64, y: 64 });
   assert.equal(mock.getCounts().ellipses, 2);
+});
+
+test('ATC-02C-01: Fog states track visible, explored, and unexplored tiles', () => {
+  const cfg = createArenaConfig({ sightRadiusTiles: 10, circularFogOfWar: true });
+  const mock = createMockGraphics();
+  const renderer = new IsoArenaRenderer(mock, cfg);
+
+  assert.equal(renderer.getTileFogState(64, 64, { x: 64, y: 64 }), 'unexplored');
+  renderer.renderArena({ x: 64, y: 64 });
+  assert.equal(renderer.getTileFogState(64, 64, { x: 64, y: 64 }), 'visible');
+  assert.ok(renderer.getExploredCount() > 0);
+
+  // Move focus away; previously seen tile at (64, 64) becomes 'explored'
+  renderer.renderArena({ x: 90, y: 90 });
+  assert.equal(renderer.getTileFogState(64, 64, { x: 90, y: 90 }), 'explored');
+  assert.equal(renderer.getTileFogState(20, 20, { x: 90, y: 90 }), 'unexplored');
+});
+
+test('ATC-02C2-01: Ring spawn places enemies between R and R + spawnBufferTiles', () => {
+  const cfg = createArenaConfig({ sightRadiusTiles: 15, spawnBufferTiles: 4, cols: 128, rows: 128 });
+  const focus = { x: 64, y: 64 };
+  const pMin = computeRingSpawnPosition(focus, 0, cfg, 0);
+  const pMax = computeRingSpawnPosition(focus, 0, cfg, 1);
+
+  const dMin = Math.hypot(pMin.x - focus.x, pMin.y - focus.y);
+  const dMax = Math.hypot(pMax.x - focus.x, pMax.y - focus.y);
+  assert.ok(Math.abs(dMin - 15) < 1e-6);
+  assert.ok(Math.abs(dMax - 19) < 1e-6);
 });

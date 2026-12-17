@@ -7,6 +7,8 @@ export interface ArenaConfig {
   sightRadiusTiles: number;
   circularFogOfWar: boolean;
   cameraLerp: number;
+  spawnBufferTiles: number;
+  ringSpawnEnabled: boolean;
   tileWidth: number;
   tileHeight: number;
   originX: number;
@@ -30,6 +32,8 @@ export const DEFAULT_ARENA_CONFIG: ArenaConfig = {
   sightRadiusTiles: 15,
   circularFogOfWar: true,
   cameraLerp: 0.16,
+  spawnBufferTiles: 4,
+  ringSpawnEnabled: true,
   tileWidth: 32,
   tileHeight: 16,
   originX: 0,
@@ -53,6 +57,8 @@ export function createArenaConfig(overrides: Partial<ArenaConfig> = {}): ArenaCo
   const sightRadiusTiles = Math.max(2, overrides.sightRadiusTiles ?? DEFAULT_ARENA_CONFIG.sightRadiusTiles);
   const circularFogOfWar = overrides.circularFogOfWar ?? DEFAULT_ARENA_CONFIG.circularFogOfWar;
   const cameraLerp = Math.min(1, Math.max(0.01, overrides.cameraLerp ?? DEFAULT_ARENA_CONFIG.cameraLerp));
+  const spawnBufferTiles = Math.max(1, overrides.spawnBufferTiles ?? DEFAULT_ARENA_CONFIG.spawnBufferTiles);
+  const ringSpawnEnabled = overrides.ringSpawnEnabled ?? DEFAULT_ARENA_CONFIG.ringSpawnEnabled;
   const tileWidth = overrides.tileWidth ?? DEFAULT_ARENA_CONFIG.tileWidth;
   const tileHeight = overrides.tileHeight ?? DEFAULT_ARENA_CONFIG.tileHeight;
 
@@ -67,6 +73,8 @@ export function createArenaConfig(overrides: Partial<ArenaConfig> = {}): ArenaCo
     sightRadiusTiles,
     circularFogOfWar,
     cameraLerp,
+    spawnBufferTiles,
+    ringSpawnEnabled,
     tileWidth,
     tileHeight,
     arenaWidth: overrides.arenaWidth ?? cols * tileWidth,

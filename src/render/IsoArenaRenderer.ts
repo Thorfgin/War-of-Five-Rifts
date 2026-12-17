@@ -1,6 +1,8 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { worldToScreen } from '../math/isometry.js';
 
+export type FogState = 'unexplored' | 'explored' | 'visible';
+
 export interface GraphicsLike {
   clear(): void;
   lineStyle(width: number, color: number, alpha?: number): void;
@@ -155,6 +157,7 @@ export class IsoArenaRenderer {
   private renderCount = 0;
   private lastTileCount = 0;
   private lastFocusWorld: { x: number; y: number };
+  private exploredTiles: Set<number> = new Set<number>();
 
   constructor(graphics: GraphicsLike, config: ArenaConfig = DEFAULT_ARENA_CONFIG) {
     this.graphics = graphics;
@@ -172,6 +175,50 @@ export class IsoArenaRenderer {
 
   public getLastTileCount(): number {
     return this.lastTileCount;
+  }
+
+  public getExploredCount(): number {
+    return this.exploredTiles.size;
+  }
+
+  public getTileFogState(
+    tileX: number,
+    tileY: number,
+    focusWorld: { x: number; y: number } = this.lastFocusWorld
+  ): FogState {
+    if (!this.config.circularFogOfWar) {
+      return 'visible';
+    }
+    if (isWithinCircularSight(tileX, tileY, focusWorld, this.config.sightRadiusTiles, 0)) {
+      return 'visible';
+    }
+    const key = tileY * this.config.cols + tileX;
+    return this.exploredTiles.has(key) ? 'explored' : 'unexplored';
+  }
+
+  public markSightAreaExplored(
+    focusWorld: { x: number; y: number },
+    radiusTiles: number = this.config.sightRadiusTiles
+  ): number {
+    const rCeil = Math.ceil(radiusTiles);
+    const minX = Math.max(0, Math.floor(focusWorld.x - rCeil));
+    const maxX = Math.min(this.config.cols - 1, Math.ceil(focusWorld.x + rCeil));
+    const minY = Math.max(0, Math.floor(focusWorld.y - rCeil));
+    const maxY = Math.min(this.config.rows - 1, Math.ceil(focusWorld.y + rCeil));
+
+    let newlyExplored = 0;
+    for (let gx = minX; gx <= maxX; gx++) {
+      for (let gy = minY; gy <= maxY; gy++) {
+        if (isWithinCircularSight(gx, gy, focusWorld, radiusTiles, 0)) {
+          const key = gy * this.config.cols + gx;
+          if (!this.exploredTiles.has(key)) {
+            this.exploredTiles.add(key);
+            newlyExplored += 1;
+          }
+        }
+      }
+    }
+    return newlyExplored;
   }
 
   public renderArena(focusWorld: { x: number; y: number } = this.lastFocusWorld): void {
@@ -193,12 +240,17 @@ export class IsoArenaRenderer {
       circularFogOfWar
     } = this.config;
 
+    if (circularFogOfWar) {
+      this.markSightAreaExplored(this.lastFocusWorld, sightRadiusTiles);
+    }
+
     const bounds = computeViewportTileBounds(this.lastFocusWorld, this.config);
     let drawnTiles = 0;
 
     for (let gx = bounds.minGx; gx < bounds.maxGx; gx++) {
       for (let gy = bounds.minGy; gy < bounds.maxGy; gy++) {
-        if (circularFogOfWar && !isWithinCircularSight(gx, gy, this.lastFocusWorld, sightRadiusTiles, 2.5)) {
+        const fogState = this.getTileFogState(gx, gy, this.lastFocusWorld);
+        if (circularFogOfWar && fogState === 'unexplored' && !isWithinCircularSight(gx, gy, this.lastFocusWorld, sightRadiusTiles, 2.5)) {
           continue;
         }
 
@@ -207,13 +259,14 @@ export class IsoArenaRenderer {
         const bottom = worldToScreen({ x: gx + 1, y: gy + 1 }, this.config);
         const left = worldToScreen({ x: gx, y: gy + 1 }, this.config);
 
-        const falloff = computeTileFogAlpha(
+        const baseFalloff = computeTileFogAlpha(
           gx,
           gy,
           this.lastFocusWorld,
           sightRadiusTiles,
           circularFogOfWar
         );
+        const falloff = fogState === 'explored' ? Math.min(baseFalloff, 0.42) : baseFalloff;
 
         const isAlt = (gx + gy) % 2 === 1;
         this.graphics.fillStyle(isAlt ? altTileColor : floorColor, falloff);

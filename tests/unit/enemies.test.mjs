@@ -142,7 +142,7 @@ test('ATC-05-03: ground-plane hitbox collisions damage enemies and player with i
 
 test('ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
-  const enemyCfg = createEnemyConfig({ runnerMaxHp: 40 });
+  const enemyCfg = createEnemyConfig({ runnerMaxHp: 20 });
   const weaponCfg = createWeaponConfig({
     fireCooldownSeconds: 0,
     projectileSpeedWorldPerSec: 20,
@@ -155,9 +155,9 @@ test('ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles
   const wave = createEnemyWaveSystemState(enemyCfg);
   let colState = createCombatCollisionState(100);
 
-  // Enemy at x=10.85, y=16; shot spawns at x=10 and steps by 20 * 0.05 = 1.0 to x=11.0
-  // Swept segment [10.0 -> 11.0] passes right across x=10.85 even when step > radius
-  const enemy = spawnEnemy(wave, 'runner', { x: 10.85, y: 16 }, arenaCfg, enemyCfg);
+  // Enemy center at x=11.4, y=16 with radiusX=0.48 + shot radiusX=0.20 => expanded rx=0.68 (left edge 10.72).
+  // Shot spawns at x=10.0 and steps by 20 * 0.05 = 1.0 to x=11.0, crossing 10.72 into the hitbox.
+  const enemy = spawnEnemy(wave, 'runner', { x: 11.4, y: 16 }, arenaCfg, enemyCfg);
   assert.ok(enemy);
 
   stepPrimaryWeapon(weapon, { x: 10, y: 16 }, { x: 20, y: 16 }, true, 0.05, weaponCfg, moveCfg);

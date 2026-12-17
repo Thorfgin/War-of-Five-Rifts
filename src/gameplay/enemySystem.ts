@@ -7,7 +7,8 @@ import { ObjectPool } from './objectPool.js';
 import { computeAimVectorFromWorld, ProjectileState } from './primaryWeapon.js';
 import {
   areGroundHitboxesOverlapping,
-  CombatCollisionState
+  CombatCollisionState,
+  isSegmentOverlappingGroundHitbox
 } from './groundCollision.js';
 
 export class EnemyState implements Poolable {
@@ -43,6 +44,7 @@ export class EnemyState implements Poolable {
 export class EnemyProjectileState implements Poolable {
   public active = false;
   public worldPos: WorldPoint = { x: 0, y: 0 };
+  public prevWorldPos: WorldPoint = { x: 0, y: 0 };
   public velocity: WorldPoint = { x: 0, y: 0 };
   public remainingLifeSeconds = 0;
   public groundHitbox: GroundHitbox = {
@@ -56,11 +58,15 @@ export class EnemyProjectileState implements Poolable {
     this.active = false;
     this.worldPos.x = 0;
     this.worldPos.y = 0;
+    this.prevWorldPos.x = 0;
+    this.prevWorldPos.y = 0;
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.remainingLifeSeconds = 0;
     this.groundHitbox.cx = 0;
     this.groundHitbox.cy = 0;
+    this.groundHitbox.radiusX = DEFAULT_ENEMY_CONFIG.enemyProjectileRadiusX;
+    this.groundHitbox.radiusY = DEFAULT_ENEMY_CONFIG.enemyProjectileRadiusY;
   }
 }
 
@@ -173,6 +179,8 @@ export function stepEnemies(
         if (shot) {
           shot.worldPos.x = enemy.worldPos.x;
           shot.worldPos.y = enemy.worldPos.y;
+          shot.prevWorldPos.x = enemy.worldPos.x;
+          shot.prevWorldPos.y = enemy.worldPos.y;
           shot.velocity.x = dir.x * config.enemyProjectileSpeedWorldPerSec;
           shot.velocity.y = dir.y * config.enemyProjectileSpeedWorldPerSec;
           shot.remainingLifeSeconds = config.enemyProjectileLifetimeSeconds;
@@ -217,6 +225,8 @@ export function stepEnemyProjectiles(
       continue;
     }
 
+    p.prevWorldPos.x = p.worldPos.x;
+    p.prevWorldPos.y = p.worldPos.y;
     p.worldPos.x += p.velocity.x * clampedDt;
     p.worldPos.y += p.velocity.y * clampedDt;
 
@@ -258,7 +268,7 @@ export function resolveCombatGroundCollisions(
   const playerShots = playerProjectilePool.getAllItems();
   const enemies = wave.enemyPool.getAllItems();
 
-  // 1. Player projectiles vs enemy groundHitbox
+  // 1. Swept player projectile trajectory vs enemy groundHitbox (prevents tunneling at high speed)
   for (let i = 0; i < playerShots.length; i++) {
     const shot = playerShots[i];
     if (!shot.active) {
@@ -271,7 +281,17 @@ export function resolveCombatGroundCollisions(
         continue;
       }
 
-      if (areGroundHitboxesOverlapping(shot.groundHitbox, enemy.groundHitbox)) {
+      const hit =
+        areGroundHitboxesOverlapping(shot.groundHitbox, enemy.groundHitbox) ||
+        isSegmentOverlappingGroundHitbox(
+          shot.prevWorldPos,
+          shot.worldPos,
+          enemy.groundHitbox,
+          shot.groundHitbox.radiusX,
+          shot.groundHitbox.radiusY
+        );
+
+      if (hit) {
         playerProjectilePool.release(shot);
         enemy.hp -= projectileDamage;
         if (enemy.hp <= 0) {
@@ -283,7 +303,7 @@ export function resolveCombatGroundCollisions(
     }
   }
 
-  // 2. Enemy groundHitbox & enemy projectiles vs player feet groundHitbox
+  // 2. Enemy groundHitbox & swept enemy projectiles vs player feet groundHitbox
   let invulnRemaining = nextInvuln;
 
   if (invulnRemaining <= 0) {
@@ -308,7 +328,16 @@ export function resolveCombatGroundCollisions(
       if (!eShot.active) {
         continue;
       }
-      if (areGroundHitboxesOverlapping(playerGroundHitbox, eShot.groundHitbox)) {
+      const hitPlayer =
+        areGroundHitboxesOverlapping(playerGroundHitbox, eShot.groundHitbox) ||
+        isSegmentOverlappingGroundHitbox(
+          eShot.prevWorldPos,
+          eShot.worldPos,
+          playerGroundHitbox,
+          eShot.groundHitbox.radiusX,
+          eShot.groundHitbox.radiusY
+        );
+      if (hitPlayer) {
         wave.enemyProjectilePool.release(eShot);
         nextHp = Math.max(0, nextHp - enemyProjectileDamage);
         nextHitsTaken += 1;

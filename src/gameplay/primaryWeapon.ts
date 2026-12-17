@@ -8,6 +8,7 @@ import { ObjectPool } from './objectPool.js';
 export class ProjectileState implements Poolable {
   public active = false;
   public worldPos: WorldPoint = { x: 0, y: 0 };
+  public prevWorldPos: WorldPoint = { x: 0, y: 0 };
   public velocity: WorldPoint = { x: 0, y: 0 };
   public remainingLifeSeconds = 0;
   public groundHitbox: GroundHitbox = {
@@ -21,11 +22,15 @@ export class ProjectileState implements Poolable {
     this.active = false;
     this.worldPos.x = 0;
     this.worldPos.y = 0;
+    this.prevWorldPos.x = 0;
+    this.prevWorldPos.y = 0;
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.remainingLifeSeconds = 0;
     this.groundHitbox.cx = 0;
     this.groundHitbox.cy = 0;
+    this.groundHitbox.radiusX = DEFAULT_WEAPON_CONFIG.projectileRadiusX;
+    this.groundHitbox.radiusY = DEFAULT_WEAPON_CONFIG.projectileRadiusY;
   }
 }
 
@@ -113,6 +118,8 @@ export function stepPrimaryWeapon(
 
   slot.worldPos.x = originWorld.x;
   slot.worldPos.y = originWorld.y;
+  slot.prevWorldPos.x = originWorld.x;
+  slot.prevWorldPos.y = originWorld.y;
   slot.velocity.x = weapon.aimDirection.x * weaponConfig.projectileSpeedWorldPerSec;
   slot.velocity.y = weapon.aimDirection.y * weaponConfig.projectileSpeedWorldPerSec;
   slot.remainingLifeSeconds = weaponConfig.projectileLifetimeSeconds;
@@ -151,6 +158,8 @@ export function stepProjectiles(
       continue;
     }
 
+    p.prevWorldPos.x = p.worldPos.x;
+    p.prevWorldPos.y = p.worldPos.y;
     p.worldPos.x += p.velocity.x * clampedDt;
     p.worldPos.y += p.velocity.y * clampedDt;
 

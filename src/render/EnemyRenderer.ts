@@ -38,11 +38,13 @@ export class EnemyRenderer {
       }
 
       const footScreen = worldToScreen(enemy.worldPos, this.arenaConfig);
-      const rx = Math.max(4, Math.round(enemy.groundHitbox.radiusX * halfW * 1.4));
-      const ry = Math.max(2, Math.round(enemy.groundHitbox.radiusY * halfH * 1.4));
+      // In 2:1 isometric projection, world X and Y both contribute to screen X and Y;
+      // scale ground ellipse radii by tile dimensions so visual footprint reflects groundHitbox.
+      const rx = Math.max(8, Math.round(enemy.groundHitbox.radiusX * halfW * 1.6));
+      const ry = Math.max(5, Math.round(enemy.groundHitbox.radiusY * halfH * 1.6));
 
       const ellipsePoints: Array<{ x: number; y: number }> = [];
-      const segments = 10;
+      const segments = 12;
       for (let s = 0; s < segments; s++) {
         const angle = (s / segments) * Math.PI * 2;
         ellipsePoints.push({
@@ -56,20 +58,20 @@ export class EnemyRenderer {
           ? this.enemyConfig.skirmisherColor
           : this.enemyConfig.runnerColor;
 
-      this.graphics.fillStyle(color, 0.25);
+      this.graphics.fillStyle(color, 0.28);
       this.graphics.fillPoints(ellipsePoints, true);
-      this.graphics.lineStyle(1, color, 0.85);
+      this.graphics.lineStyle(1, color, 0.9);
       this.graphics.strokePoints(ellipsePoints, true);
 
       const body = [
-        { x: footScreen.x, y: footScreen.y - 13 },
-        { x: footScreen.x + 5, y: footScreen.y - 7 },
-        { x: footScreen.x, y: footScreen.y - 2 },
-        { x: footScreen.x - 5, y: footScreen.y - 7 }
+        { x: footScreen.x, y: footScreen.y - 14 },
+        { x: footScreen.x + 6, y: footScreen.y - 7 },
+        { x: footScreen.x, y: footScreen.y - 1 },
+        { x: footScreen.x - 6, y: footScreen.y - 7 }
       ];
       this.graphics.fillStyle(color, 0.95);
       this.graphics.fillPoints(body, true);
-      this.graphics.lineStyle(1, 0xf8fafc, 0.9);
+      this.graphics.lineStyle(1, 0xf8fafc, 0.95);
       this.graphics.strokePoints(body, true);
     }
 
@@ -81,9 +83,9 @@ export class EnemyRenderer {
       const pt = worldToScreen(shot.worldPos, this.arenaConfig);
       const diamond = [
         { x: pt.x, y: pt.y - 7 },
-        { x: pt.x + 4, y: pt.y - 3 },
+        { x: pt.x + 5, y: pt.y - 3 },
         { x: pt.x, y: pt.y + 1 },
-        { x: pt.x - 4, y: pt.y - 3 }
+        { x: pt.x - 5, y: pt.y - 3 }
       ];
       this.graphics.fillStyle(this.enemyConfig.enemyProjectileColor, 0.95);
       this.graphics.fillPoints(diamond, true);

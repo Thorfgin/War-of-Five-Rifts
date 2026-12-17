@@ -139,3 +139,42 @@ test('ATC-05-03: ground-plane hitbox collisions damage enemies and player with i
   assert.equal(colState.playerHp, 90);
   assert.equal(colState.playerHitsTaken, 1);
 });
+
+test('ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling', () => {
+  const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
+  const enemyCfg = createEnemyConfig({ runnerMaxHp: 40 });
+  const weaponCfg = createWeaponConfig({
+    fireCooldownSeconds: 0,
+    projectileSpeedWorldPerSec: 20,
+    poolCapacity: 8
+  });
+  const moveCfg = createMovementConfig({ maxDeltaSeconds: 0.05 });
+
+  const player = createInitialMovementState({ x: 10, y: 16 }, arenaCfg, moveCfg);
+  const weapon = createPrimaryWeaponState(weaponCfg);
+  const wave = createEnemyWaveSystemState(enemyCfg);
+  let colState = createCombatCollisionState(100);
+
+  // Enemy at x=10.85, y=16; shot spawns at x=10 and steps by 20 * 0.05 = 1.0 to x=11.0
+  // Swept segment [10.0 -> 11.0] passes right across x=10.85 even when step > radius
+  const enemy = spawnEnemy(wave, 'runner', { x: 10.85, y: 16 }, arenaCfg, enemyCfg);
+  assert.ok(enemy);
+
+  stepPrimaryWeapon(weapon, { x: 10, y: 16 }, { x: 20, y: 16 }, true, 0.05, weaponCfg, moveCfg);
+  stepProjectiles(weapon.pool, 0.05, arenaCfg, moveCfg);
+  colState = resolveCombatGroundCollisions(
+    player.groundHitbox,
+    weapon.pool,
+    wave,
+    colState,
+    0.05,
+    20,
+    10,
+    12,
+    enemyCfg,
+    moveCfg
+  );
+
+  assert.equal(colState.enemiesDefeated, 1);
+  assert.equal(wave.enemyPool.getActiveCount(), 0);
+});

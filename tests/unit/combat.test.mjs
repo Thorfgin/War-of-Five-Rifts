@@ -35,11 +35,9 @@ test('ATC-04-02: primary weapon enforces fire cooldown with clamped delta', () =
   assert.equal(shot1, true);
   assert.equal(weapon.pool.getActiveCount(), 1);
 
-  // Too soon after first shot
   const shot2 = stepPrimaryWeapon(weapon, { x: 10, y: 10 }, { x: 20, y: 10 }, true, 0.05, weaponCfg, moveCfg);
   assert.equal(shot2, false);
 
-  // Advance across remaining cooldown via clamped steps (4 * 0.05s = 0.20s)
   for (let i = 0; i < 4; i++) {
     stepPrimaryWeapon(weapon, { x: 10, y: 10 }, { x: 20, y: 10 }, false, 0.05, weaponCfg, moveCfg);
   }
@@ -63,16 +61,13 @@ test('ATC-04-03: ObjectPool reuses slots, respects capacity, and recycles expire
   assert.equal(weapon.pool.getCapacity(), 2);
   assert.equal(stepPrimaryWeapon(weapon, { x: 10, y: 10 }, { x: 15, y: 10 }, true, 0.05, weaponCfg, moveCfg), true);
   assert.equal(stepPrimaryWeapon(weapon, { x: 10, y: 10 }, { x: 15, y: 10 }, true, 0.05, weaponCfg, moveCfg), true);
-  // Pool full -> returns false without exceeding capacity
   assert.equal(stepPrimaryWeapon(weapon, { x: 10, y: 10 }, { x: 15, y: 10 }, true, 0.05, weaponCfg, moveCfg), false);
   assert.equal(weapon.pool.getActiveCount(), 2);
 
-  // Advance past lifetime (0.1s) so both projectiles recycle
   stepProjectiles(weapon.pool, 0.05, arenaCfg, moveCfg);
   stepProjectiles(weapon.pool, 0.05, arenaCfg, moveCfg);
   assert.equal(weapon.pool.getActiveCount(), 0);
 
-  // Slot can be acquired again cleanly
   assert.equal(stepPrimaryWeapon(weapon, { x: 19.8, y: 10 }, { x: 25, y: 10 }, true, 0.05, weaponCfg, moveCfg), true);
   const remaining = stepProjectiles(weapon.pool, 0.05, arenaCfg, moveCfg);
   assert.equal(remaining, 0);

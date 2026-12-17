@@ -1,0 +1,168 @@
+import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
+import { DEFAULT_MOVEMENT_CONFIG, MovementConfig } from '../config/movementConfig.js';
+import { DEFAULT_WEAPON_CONFIG, WeaponConfig } from '../config/weaponConfig.js';
+import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
+import { isWithinArenaBounds } from '../math/isometry.js';
+import { ObjectPool } from './objectPool.js';
+
+export class ProjectileState implements Poolable {
+  public active = false;
+  public worldPos: WorldPoint = { x: 0, y: 0 };
+  public velocity: WorldPoint = { x: 0, y: 0 };
+  public remainingLifeSeconds = 0;
+  public groundHitbox: GroundHitbox = {
+    cx: 0,
+    cy: 0,
+    radiusX: DEFAULT_WEAPON_CONFIG.projectileRadiusX,
+    radiusY: DEFAULT_WEAPON_CONFIG.projectileRadiusY
+  };
+
+  public reset(): void {
+    this.active = false;
+    this.worldPos.x = 0;
+    this.worldPos.y = 0;
+    this.velocity.x = 0;
+    this.velocity.y = 0;
+    this.remainingLifeSeconds = 0;
+    this.groundHitbox.cx = 0;
+    this.groundHitbox.cy = 0;
+  }
+}
+
+export interface PrimaryWeaponState {
+  cooldownRemainingSeconds: number;
+  aimDirection: WorldPoint;
+  pool: ObjectPool<ProjectileState>;
+}
+
+export function computeAimVectorFromWorld(
+  originWorld: WorldPoint,
+  targetWorld: WorldPoint,
+  fallbackDirection: WorldPoint = { x: 1, y: 0 }
+): WorldPoint {
+  const dx = targetWorld.x - originWorld.x;
+  const dy = targetWorld.y - originWorld.y;
+  const mag = Math.hypot(dx, dy);
+
+  if (mag < 1e-6) {
+    const fMag = Math.hypot(fallbackDirection.x, fallbackDirection.y);
+    if (fMag < 1e-6) {
+      return { x: 1, y: 0 };
+    }
+    return {
+      x: fallbackDirection.x / fMag,
+      y: fallbackDirection.y / fMag
+    };
+  }
+
+  return {
+    x: dx / mag,
+    y: dy / mag
+  };
+}
+
+export function createPrimaryWeaponState(
+  weaponConfig: WeaponConfig = DEFAULT_WEAPON_CONFIG
+): PrimaryWeaponState {
+  const pool = new ObjectPool<ProjectileState>(
+    weaponConfig.poolCapacity,
+    () => new ProjectileState()
+  );
+  return {
+    cooldownRemainingSeconds: 0,
+    aimDirection: { x: 1, y: 0 },
+    pool
+  };
+}
+
+export function stepPrimaryWeapon(
+  weapon: PrimaryWeaponState,
+  originWorld: WorldPoint,
+  targetWorld: WorldPoint,
+  fireRequested: boolean,
+  deltaSeconds: number,
+  weaponConfig: WeaponConfig = DEFAULT_WEAPON_CONFIG,
+  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG
+): boolean {
+  const clampedDt = Math.min(
+    movementConfig.maxDeltaSeconds,
+    Math.max(0, deltaSeconds)
+  );
+
+  weapon.aimDirection = computeAimVectorFromWorld(
+    originWorld,
+    targetWorld,
+    weapon.aimDirection
+  );
+
+  if (weapon.cooldownRemainingSeconds > 0) {
+    weapon.cooldownRemainingSeconds = Math.max(
+      0,
+      weapon.cooldownRemainingSeconds - clampedDt
+    );
+  }
+
+  if (!fireRequested || weapon.cooldownRemainingSeconds > 0) {
+    return false;
+  }
+
+  const slot = weapon.pool.acquire();
+  if (!slot) {
+    return false;
+  }
+
+  slot.worldPos.x = originWorld.x;
+  slot.worldPos.y = originWorld.y;
+  slot.velocity.x = weapon.aimDirection.x * weaponConfig.projectileSpeedWorldPerSec;
+  slot.velocity.y = weapon.aimDirection.y * weaponConfig.projectileSpeedWorldPerSec;
+  slot.remainingLifeSeconds = weaponConfig.projectileLifetimeSeconds;
+  slot.groundHitbox.cx = slot.worldPos.x;
+  slot.groundHitbox.cy = slot.worldPos.y;
+  slot.groundHitbox.radiusX = weaponConfig.projectileRadiusX;
+  slot.groundHitbox.radiusY = weaponConfig.projectileRadiusY;
+
+  weapon.cooldownRemainingSeconds = weaponConfig.fireCooldownSeconds;
+  return true;
+}
+
+export function stepProjectiles(
+  pool: ObjectPool<ProjectileState>,
+  deltaSeconds: number,
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
+  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG
+): number {
+  const clampedDt = Math.min(
+    movementConfig.maxDeltaSeconds,
+    Math.max(0, deltaSeconds)
+  );
+
+  let activeAfterStep = 0;
+  const items = pool.getAllItems();
+
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i];
+    if (!p.active) {
+      continue;
+    }
+
+    p.remainingLifeSeconds -= clampedDt;
+    if (p.remainingLifeSeconds <= 0) {
+      pool.release(p);
+      continue;
+    }
+
+    p.worldPos.x += p.velocity.x * clampedDt;
+    p.worldPos.y += p.velocity.y * clampedDt;
+
+    if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {
+      pool.release(p);
+      continue;
+    }
+
+    p.groundHitbox.cx = p.worldPos.x;
+    p.groundHitbox.cy = p.worldPos.y;
+    activeAfterStep += 1;
+  }
+
+  return activeAfterStep;
+}

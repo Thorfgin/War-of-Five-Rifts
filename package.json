@@ -1,0 +1,22 @@
+{
+  "name": "war-of-five-rifts",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:test": "tsc -p tsconfig.test.json",
+    "preview": "vite preview",
+    "test": "tsc -p tsconfig.test.json && node --test tests/unit/*.test.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.6.2",
+    "vite": "^8.4.4"
+  }
+}

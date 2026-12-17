@@ -56,7 +56,7 @@ export function computeCircularFogMetrics(
   // rx = R * (tileWidth / 2), ry = R * (tileHeight / 2)
   const rx = radiusTiles * (config.tileWidth * 0.5);
   const ry = radiusTiles * (config.tileHeight * 0.5);
-  const outerPad = 1.5;
+  const outerPad = 2.0;
   const outerRx = (radiusTiles + outerPad) * (config.tileWidth * 0.5);
   const outerRy = (radiusTiles + outerPad) * (config.tileHeight * 0.5);
 
@@ -78,16 +78,40 @@ export function computeViewportTileBounds(
   const viewRows = Math.min(32, Math.max(1, config.maxViewRows));
   const margin = Math.max(0, config.cullMarginTiles);
 
-  const halfCols = Math.ceil(viewCols / 2);
-  const halfRows = Math.ceil(viewRows / 2);
+  const halfCols = Math.floor(viewCols / 2);
+  const halfRows = Math.floor(viewRows / 2);
 
-  const centerGx = Math.round(focusWorld.x);
-  const centerGy = Math.round(focusWorld.y);
+  const centerGx = Math.floor(focusWorld.x);
+  const centerGy = Math.floor(focusWorld.y);
 
-  const minGx = Math.max(0, centerGx - halfCols - margin);
-  const maxGx = Math.min(config.cols, centerGx + halfCols + margin);
-  const minGy = Math.max(0, centerGy - halfRows - margin);
-  const maxGy = Math.min(config.rows, centerGy + halfRows + margin);
+  let startGx = centerGx - halfCols;
+  let endGx = startGx + viewCols;
+
+  if (startGx < 0) {
+    endGx = Math.min(config.cols, endGx + Math.abs(startGx));
+    startGx = 0;
+  }
+  if (endGx > config.cols) {
+    startGx = Math.max(0, startGx - (endGx - config.cols));
+    endGx = config.cols;
+  }
+
+  let startGy = centerGy - halfRows;
+  let endGy = startGy + viewRows;
+
+  if (startGy < 0) {
+    endGy = Math.min(config.rows, endGy + Math.abs(startGy));
+    startGy = 0;
+  }
+  if (endGy > config.rows) {
+    startGy = Math.max(0, startGy - (endGy - config.rows));
+    endGy = config.rows;
+  }
+
+  const minGx = Math.max(0, startGx - margin);
+  const maxGx = Math.min(config.cols, endGx + margin);
+  const minGy = Math.max(0, startGy - margin);
+  const maxGy = Math.min(config.rows, endGy + margin);
 
   return {
     minGx,
@@ -97,6 +121,31 @@ export function computeViewportTileBounds(
     renderedCols: Math.max(0, maxGx - minGx),
     renderedRows: Math.max(0, maxGy - minGy)
   };
+}
+
+export function computeTileFogAlpha(
+  tileX: number,
+  tileY: number,
+  focusWorld: { x: number; y: number },
+  sightRadiusTiles: number,
+  circularFogOfWar: boolean
+): number {
+  if (!circularFogOfWar) {
+    return 1;
+  }
+  const dx = tileX + 0.5 - focusWorld.x;
+  const dy = tileY + 0.5 - focusWorld.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const innerRadius = sightRadiusTiles * 0.65;
+  const outerRadius = sightRadiusTiles * 1.2;
+  if (dist <= innerRadius) {
+    return 1;
+  }
+  if (dist >= outerRadius) {
+    return 0.2;
+  }
+  const t = (dist - innerRadius) / (outerRadius - innerRadius);
+  return Math.max(0.2, Math.min(1, 1 - t * 0.8));
 }
 
 export class IsoArenaRenderer {
@@ -158,12 +207,13 @@ export class IsoArenaRenderer {
         const bottom = worldToScreen({ x: gx + 1, y: gy + 1 }, this.config);
         const left = worldToScreen({ x: gx, y: gy + 1 }, this.config);
 
-        const dx = gx + 0.5 - this.lastFocusWorld.x;
-        const dy = gy + 0.5 - this.lastFocusWorld.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const falloff = circularFogOfWar
-          ? Math.max(0.22, Math.min(1, 1.15 - Math.max(0, dist - sightRadiusTiles * 0.65) / (sightRadiusTiles * 0.55)))
-          : 1;
+        const falloff = computeTileFogAlpha(
+          gx,
+          gy,
+          this.lastFocusWorld,
+          sightRadiusTiles,
+          circularFogOfWar
+        );
 
         const isAlt = (gx + gy) % 2 === 1;
         this.graphics.fillStyle(isAlt ? altTileColor : floorColor, falloff);
@@ -184,6 +234,13 @@ export class IsoArenaRenderer {
           fog.centerScreen.y,
           fog.ellipseWidthPx,
           fog.ellipseHeightPx
+        );
+        this.graphics.lineStyle(1, fogEdgeColor, 0.35);
+        this.graphics.strokeEllipse(
+          fog.centerScreen.x,
+          fog.centerScreen.y,
+          fog.outerEllipseWidthPx,
+          fog.outerEllipseHeightPx
         );
       } else {
         this.graphics.strokePoints([

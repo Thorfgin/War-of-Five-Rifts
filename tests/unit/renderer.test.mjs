@@ -103,7 +103,7 @@ test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => 
   const mock = createMockGraphics();
   const renderer = new IsoArenaRenderer(mock, cfg);
   renderer.renderArena({ x: 64, y: 64 });
-  assert.equal(mock.getCounts().ellipses, 2);
+  assert.equal(mock.getCounts().ellipses, 1);
 });
 
 test('ATC-02C-01: Fog states track visible, explored, and unexplored tiles', () => {

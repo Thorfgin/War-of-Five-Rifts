@@ -58,7 +58,7 @@ export function computeCircularFogMetrics(
   // rx = R * (tileWidth / 2), ry = R * (tileHeight / 2)
   const rx = radiusTiles * (config.tileWidth * 0.5);
   const ry = radiusTiles * (config.tileHeight * 0.5);
-  const outerPad = 2.0;
+  const outerPad = 1.5;
   const outerRx = (radiusTiles + outerPad) * (config.tileWidth * 0.5);
   const outerRy = (radiusTiles + outerPad) * (config.tileHeight * 0.5);
 
@@ -138,16 +138,18 @@ export function computeTileFogAlpha(
   const dx = tileX + 0.5 - focusWorld.x;
   const dy = tileY + 0.5 - focusWorld.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const innerRadius = sightRadiusTiles * 0.65;
-  const outerRadius = sightRadiusTiles * 1.2;
+  const innerRadius = sightRadiusTiles * 0.68;
+  const outerRadius = sightRadiusTiles + 1.5;
   if (dist <= innerRadius) {
     return 1;
   }
   if (dist >= outerRadius) {
-    return 0.2;
+    return 0;
   }
   const t = (dist - innerRadius) / (outerRadius - innerRadius);
-  return Math.max(0.2, Math.min(1, 1 - t * 0.8));
+  // Smoothstep falloff into the fog boundary
+  const smooth = t * t * (3 - 2 * t);
+  return Math.max(0, Math.min(1, 1 - smooth));
 }
 
 export class IsoArenaRenderer {
@@ -252,8 +254,8 @@ export class IsoArenaRenderer {
 
     for (let gx = bounds.minGx; gx < bounds.maxGx; gx++) {
       for (let gy = bounds.minGy; gy < bounds.maxGy; gy++) {
-        const fogState = this.getTileFogState(gx, gy, this.lastFocusWorld);
-        if (circularFogOfWar && fogState === 'unexplored' && !isWithinCircularSight(gx, gy, this.lastFocusWorld, sightRadiusTiles, 2.5)) {
+        // Unified circular sight check: never render a second square/diamond tile system outside the circle
+        if (circularFogOfWar && !isWithinCircularSight(gx, gy, this.lastFocusWorld, sightRadiusTiles, 1.5)) {
           continue;
         }
 
@@ -262,14 +264,16 @@ export class IsoArenaRenderer {
         const bottom = worldToScreen({ x: gx + 1, y: gy + 1 }, this.config);
         const left = worldToScreen({ x: gx, y: gy + 1 }, this.config);
 
-        const baseFalloff = computeTileFogAlpha(
+        const falloff = computeTileFogAlpha(
           gx,
           gy,
           this.lastFocusWorld,
           sightRadiusTiles,
           circularFogOfWar
         );
-        const falloff = fogState === 'explored' ? Math.min(baseFalloff, 0.42) : baseFalloff;
+        if (falloff <= 0.01) {
+          continue;
+        }
 
         const isAlt = (gx + gy) % 2 === 1;
         this.graphics.fillStyle(isAlt ? altTileColor : floorColor, falloff);
@@ -283,20 +287,13 @@ export class IsoArenaRenderer {
 
     if (circularFogOfWar) {
       const fog = computeCircularFogMetrics(this.lastFocusWorld, this.config);
-      this.graphics.lineStyle(2, fogEdgeColor, 0.75);
+      this.graphics.lineStyle(1.5, fogEdgeColor, 0.55);
       if (typeof this.graphics.strokeEllipse === 'function') {
         this.graphics.strokeEllipse(
           fog.centerScreen.x,
           fog.centerScreen.y,
           fog.ellipseWidthPx,
           fog.ellipseHeightPx
-        );
-        this.graphics.lineStyle(1, fogEdgeColor, 0.35);
-        this.graphics.strokeEllipse(
-          fog.centerScreen.x,
-          fog.centerScreen.y,
-          fog.outerEllipseWidthPx,
-          fog.outerEllipseHeightPx
         );
       } else {
         this.graphics.strokePoints([

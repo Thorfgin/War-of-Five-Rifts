@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ArenaConfig, createArenaConfig } from '../config/arenaConfig.js';
+import { createEnemyConfig, EnemyConfig } from '../config/enemyConfig.js';
 import { createMovementConfig, MovementConfig } from '../config/movementConfig.js';
 import { createWeaponConfig, WeaponConfig } from '../config/weaponConfig.js';
 import {
@@ -14,10 +15,23 @@ import {
   stepPrimaryWeapon,
   stepProjectiles
 } from '../gameplay/primaryWeapon.js';
+import {
+  createEnemyWaveSystemState,
+  EnemyWaveSystemState,
+  spawnEnemy,
+  stepEnemies,
+  stepEnemyProjectiles,
+  resolveCombatGroundCollisions
+} from '../gameplay/enemySystem.js';
+import {
+  CombatCollisionState,
+  createCombatCollisionState
+} from '../gameplay/groundCollision.js';
 import { getArenaScreenBounds, screenToWorld } from '../math/isometry.js';
 import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
+import { EnemyRenderer } from '../render/EnemyRenderer.js';
 
 interface WasdKeys {
   w: Phaser.Input.Keyboard.Key;
@@ -30,19 +44,24 @@ export class ArenaScene extends Phaser.Scene {
   private arenaConfig: ArenaConfig = createArenaConfig();
   private movementConfig: MovementConfig = createMovementConfig();
   private weaponConfig: WeaponConfig = createWeaponConfig();
+  private enemyConfig: EnemyConfig = createEnemyConfig();
   private arenaRenderer?: IsoArenaRenderer;
   private playerRenderer?: PlayerMarkerRenderer;
   private projectileRenderer?: ProjectileRenderer;
+  private enemyRenderer?: EnemyRenderer;
   private playerState: MovementState = createInitialMovementState(
     { x: 32, y: 16 },
     this.arenaConfig,
     this.movementConfig
   );
   private weaponState: PrimaryWeaponState = createPrimaryWeaponState(this.weaponConfig);
+  private waveState: EnemyWaveSystemState = createEnemyWaveSystemState(this.enemyConfig);
+  private collisionState: CombatCollisionState = createCombatCollisionState(100);
   private wasdKeys?: WasdKeys;
   private statusText?: Phaser.GameObjects.Text;
   private pointerWorld = { x: 32, y: 16 };
   private handleContextMenu?: (event: MouseEvent) => void;
+  private spawnToggle = false;
 
   constructor() {
     super({ key: 'ArenaScene' });
@@ -67,6 +86,13 @@ export class ArenaScene extends Phaser.Scene {
       this.weaponConfig
     );
 
+    const enemyGraphics = this.add.graphics();
+    this.enemyRenderer = new EnemyRenderer(
+      enemyGraphics,
+      this.arenaConfig,
+      this.enemyConfig
+    );
+
     const startPos = {
       x: this.arenaConfig.cols * 0.5,
       y: this.arenaConfig.rows * 0.5
@@ -77,8 +103,17 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
     this.pointerWorld = { ...this.playerState.position };
+
+    // Seed initial runner & skirmisher pair in arena
+    spawnEnemy(this.waveState, 'runner', { x: 42, y: 10 }, this.arenaConfig, this.enemyConfig);
+    spawnEnemy(this.waveState, 'skirmisher', { x: 20, y: 22 }, this.arenaConfig, this.enemyConfig);
+
     this.playerRenderer.render(this.playerState);
     this.projectileRenderer.render(this.weaponState.pool.getAllItems());
+    this.enemyRenderer.render(
+      this.waveState.enemyPool.getAllItems(),
+      this.waveState.enemyProjectilePool.getAllItems()
+    );
 
     const bounds = getArenaScreenBounds(this.arenaConfig);
     this.cameras.main.setBounds(
@@ -140,6 +175,25 @@ export class ArenaScene extends Phaser.Scene {
     return pointer.button === 0 || Boolean(pointer.leftButtonDown());
   }
 
+  private stepWaveSpawning(dtSeconds: number): void {
+    if (this.waveState.spawnCooldownRemainingSeconds > 0) {
+      this.waveState.spawnCooldownRemainingSeconds = Math.max(
+        0,
+        this.waveState.spawnCooldownRemainingSeconds - dtSeconds
+      );
+      return;
+    }
+
+    if (this.waveState.enemyPool.getActiveCount() < 8) {
+      this.spawnToggle = !this.spawnToggle;
+      const arch = this.spawnToggle ? 'runner' : 'skirmisher';
+      const sx = this.spawnToggle ? 56 : 8;
+      const sy = this.spawnToggle ? 8 : 24;
+      spawnEnemy(this.waveState, arch, { x: sx, y: sy }, this.arenaConfig, this.enemyConfig);
+      this.waveState.spawnCooldownRemainingSeconds = 2.5;
+    }
+  }
+
   public update(_time: number, deltaMs: number): void {
     const input: WasdInputState = {
       up: Boolean(this.wasdKeys?.w.isDown),
@@ -176,15 +230,44 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
-    const moved =
-      nextState.position.x !== this.playerState.position.x ||
-      nextState.position.y !== this.playerState.position.y;
+    this.stepWaveSpawning(dtSeconds);
+    stepEnemies(
+      this.waveState,
+      nextState.position,
+      dtSeconds,
+      this.arenaConfig,
+      this.enemyConfig,
+      this.movementConfig
+    );
+    stepEnemyProjectiles(
+      this.waveState.enemyProjectilePool,
+      dtSeconds,
+      this.arenaConfig,
+      this.movementConfig
+    );
+
+    this.collisionState = resolveCombatGroundCollisions(
+      nextState.groundHitbox,
+      this.weaponState.pool,
+      this.waveState,
+      this.collisionState,
+      dtSeconds,
+      15,
+      10,
+      12,
+      this.enemyConfig,
+      this.movementConfig
+    );
 
     this.playerState = nextState;
     this.playerRenderer?.render(this.playerState);
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
+    this.enemyRenderer?.render(
+      this.waveState.enemyPool.getAllItems(),
+      this.waveState.enemyProjectilePool.getAllItems()
+    );
 
-    if (moved && this.movementConfig.showDebugCoords) {
+    if (this.movementConfig.showDebugCoords) {
       this.updateStatusHud();
     }
   }
@@ -198,9 +281,10 @@ export class ArenaScene extends Phaser.Scene {
       return;
     }
     const { x, y } = this.playerState.position;
-    const activeShots = this.weaponState.pool.getActiveCount();
+    const enemiesActive = this.waveState.enemyPool.getActiveCount();
+    const eShots = this.waveState.enemyProjectilePool.getActiveCount();
     this.statusText.setText(
-      `War of Five Rifts | T-04 Aim+Fire (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | Pos (${x.toFixed(2)}, ${y.toFixed(2)}) | Aim (${this.pointerWorld.x.toFixed(1)}, ${this.pointerWorld.y.toFixed(1)}) | Shots ${activeShots}`
+      `War of Five Rifts | T-05 Enemies (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})`
     );
   }
 }

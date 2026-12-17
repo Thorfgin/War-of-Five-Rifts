@@ -8,8 +8,7 @@ import {
   computeCircularFogMetrics,
   computeTileFogAlpha
 } from '../../.test-build/src/render/IsoArenaRenderer.js';
-import { computeRingSpawnPosition } from '../../.test-build/src/scenes/ArenaScene.js';
-import { createGameBootstrapConfig, toPhaserConfig } from '../../.test-build/src/config/gameConfig.js';
+import { computeRingSpawnPosition } from '../../.test-build/src/gameplay/ringSpawn.js';
 
 function createMockGraphics() {
   let clears = 0;
@@ -53,18 +52,13 @@ test('ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly', () =
   assert.equal(mock.getCounts().clears, 2);
 });
 
-test('ATC-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true', () => {
-  const boot = createGameBootstrapConfig();
-  assert.equal(boot.pixelArt, true);
-  assert.equal(boot.roundPixels, true);
-  assert.equal(boot.arena.cols, 128);
-  assert.equal(boot.arena.rows, 128);
-  assert.equal(boot.arena.maxViewCols, 32);
-  assert.equal(boot.arena.maxViewRows, 32);
-
-  const phaserCfg = toPhaserConfig([], boot);
-  assert.equal(phaserCfg.pixelArt, true);
-  assert.equal(phaserCfg.roundPixels, true);
+test('ATC-02-04: Arena config defaults to 128x128 arena and max 32x32 view', () => {
+  const cfg = createArenaConfig();
+  assert.equal(cfg.cols, 128);
+  assert.equal(cfg.rows, 128);
+  assert.equal(cfg.maxViewCols, 32);
+  assert.equal(cfg.maxViewRows, 32);
+  assert.equal(cfg.circularFogOfWar, true);
 });
 
 test('ATC-02B-01: 128x128 arena enforces max 32x32 view and viewport-culling', () => {

@@ -37,9 +37,10 @@ const testFiles = fs
   .sort()
   .map((f) => path.posix.join('tests/unit', f));
 
+// Use valid Node.js test runner flag `--test-reporter=spec`
 const testResult = spawnSync(
   process.execPath,
-  ['--test', '--reporter=spec', ...testFiles],
+  ['--test', '--test-reporter=spec', ...testFiles],
   {
     encoding: 'utf8'
   }
@@ -68,12 +69,21 @@ for (const line of lines) {
   }
 }
 
-const statusBadge = failedTests.length === 0 ? '✅ Geslaagd' : '❌ Mislukt';
+const totalCount = passedTests.length + failedTests.length;
+const fallbackSummary =
+  summaryLine ||
+  (totalCount > 0
+    ? `tests ${totalCount} | pass ${passedTests.length} | fail ${failedTests.length}`
+    : '');
+
+const isSuccess = testResult.status === 0 && failedTests.length === 0;
+const statusBadge = isSuccess ? '✅ Geslaagd' : '❌ Mislukt';
+
 const mdSections = [
   '## Testrapportage — War of Five Rifts',
   '',
   `- **Status:** ${statusBadge}`,
-  summaryLine ? `- **Overzicht:** \`${summaryLine}\`` : '',
+  fallbackSummary ? `- **Overzicht:** \`${fallbackSummary}\`` : '',
   durationLine ? `- **Duur:** \`${durationLine}\`` : '',
   ''
 ];
@@ -97,10 +107,10 @@ for (const ft of failedTests) {
 }
 mdSections.push('');
 
-if (failedTests.length > 0) {
-  mdSections.push('### Foutdetails');
+if (!isSuccess || totalCount === 0) {
+  mdSections.push('### Uitvoerdetails');
   mdSections.push('```text');
-  mdSections.push(combinedOutput.trim());
+  mdSections.push(combinedOutput.trim() || '(Geen testuitvoer ontvangen)');
   mdSections.push('```');
   mdSections.push('');
 }
@@ -112,4 +122,4 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, reportMarkdown + '\n', 'utf8');
 }
 
-process.exit(testResult.status ?? 1);
+process.exit(testResult.status ?? (isSuccess ? 0 : 1));

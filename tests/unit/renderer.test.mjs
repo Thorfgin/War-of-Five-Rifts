@@ -91,7 +91,7 @@ test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => 
   assert.equal(fog.ellipseWidthPx, 15 * 32);
   assert.equal(fog.ellipseHeightPx, 15 * 16);
   assert.equal(fog.outerEllipseWidthPx, 16.5 * 32);
-  assert.equal(fog.outerEllipseHeightPx, 17 * 16);
+  assert.equal(fog.outerEllipseHeightPx, 16.5 * 16);
   assert.equal(isWithinCircularSight(64, 64, { x: 64, y: 64 }, 15), true);
   assert.equal(isWithinCircularSight(100, 100, { x: 64, y: 64 }, 15), false);
 

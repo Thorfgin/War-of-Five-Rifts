@@ -60,6 +60,7 @@ export class ArenaScene extends Phaser.Scene {
   private wasdKeys?: WasdKeys;
   private statusText?: Phaser.GameObjects.Text;
   private pointerWorld = { x: 64, y: 64 };
+  private smoothFocusWorld = { x: 64, y: 64 };
   private handleContextMenu?: (event: MouseEvent) => void;
   private spawnToggle = false;
 
@@ -78,10 +79,11 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
     this.pointerWorld = { ...this.playerState.position };
+    this.smoothFocusWorld = { ...this.playerState.position };
 
     const arenaGraphics = this.add.graphics();
     this.arenaRenderer = new IsoArenaRenderer(arenaGraphics, this.arenaConfig);
-    this.arenaRenderer.renderArena(this.playerState.position);
+    this.arenaRenderer.renderArena(this.smoothFocusWorld);
 
     const playerGraphics = this.add.graphics();
     this.playerRenderer = new PlayerMarkerRenderer(
@@ -104,9 +106,9 @@ export class ArenaScene extends Phaser.Scene {
       this.enemyConfig
     );
 
-    // Seed initial runner & skirmisher pair near center arena
-    spawnEnemy(this.waveState, 'runner', { x: 74, y: 58 }, this.arenaConfig, this.enemyConfig);
-    spawnEnemy(this.waveState, 'skirmisher', { x: 54, y: 70 }, this.arenaConfig, this.enemyConfig);
+    // Seed initial runner & skirmisher pair comfortably inside circular sight radius
+    spawnEnemy(this.waveState, 'runner', { x: 70, y: 60 }, this.arenaConfig, this.enemyConfig);
+    spawnEnemy(this.waveState, 'skirmisher', { x: 58, y: 68 }, this.arenaConfig, this.enemyConfig);
 
     this.playerRenderer.render(this.playerState);
     this.projectileRenderer.render(this.weaponState.pool.getAllItems());
@@ -122,8 +124,9 @@ export class ArenaScene extends Phaser.Scene {
       bounds.width + 240,
       bounds.height + 240
     );
-    const focusScreen = worldToScreen(this.playerState.position, this.arenaConfig);
-    this.cameras.main.centerOn(focusScreen.x, focusScreen.y);
+    this.cameras.main.roundPixels = true;
+    const focusScreen = worldToScreen(this.smoothFocusWorld, this.arenaConfig);
+    this.cameras.main.centerOn(Math.round(focusScreen.x), Math.round(focusScreen.y));
 
     if (this.input.keyboard) {
       this.wasdKeys = this.input.keyboard.addKeys({
@@ -190,8 +193,9 @@ export class ArenaScene extends Phaser.Scene {
       const arch = this.spawnToggle ? 'runner' : 'skirmisher';
       const px = this.playerState.position.x;
       const py = this.playerState.position.y;
-      const sx = Math.min(this.arenaConfig.cols - 4, Math.max(4, px + (this.spawnToggle ? 14 : -14)));
-      const sy = Math.min(this.arenaConfig.rows - 4, Math.max(4, py + (this.spawnToggle ? -10 : 10)));
+      const rOffset = Math.max(6, Math.min(11, this.arenaConfig.sightRadiusTiles - 3));
+      const sx = Math.min(this.arenaConfig.cols - 4, Math.max(4, px + (this.spawnToggle ? rOffset : -rOffset)));
+      const sy = Math.min(this.arenaConfig.rows - 4, Math.max(4, py + (this.spawnToggle ? -rOffset * 0.7 : rOffset * 0.7)));
       spawnEnemy(this.waveState, arch, { x: sx, y: sy }, this.arenaConfig, this.enemyConfig);
       this.waveState.spawnCooldownRemainingSeconds = 2.5;
     }
@@ -208,6 +212,7 @@ export class ArenaScene extends Phaser.Scene {
     const boundedDeltaMs = Math.min(this.movementConfig.maxDeltaSeconds * 1000, Math.max(0, deltaMs));
     const dtSeconds = boundedDeltaMs / 1000;
 
+    // 1. Step simulation first
     const nextState = stepMovementState(
       this.playerState,
       input,
@@ -263,10 +268,17 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     this.playerState = nextState;
-    this.arenaRenderer?.renderArena(this.playerState.position);
-    const focusScreen = worldToScreen(this.playerState.position, this.arenaConfig);
-    this.cameras.main.centerOn(focusScreen.x, focusScreen.y);
 
+    // 2. Smoothly interpolate view focus & camera so floor tiles and enemies never snap/jitter
+    const alpha = Math.min(1, this.arenaConfig.cameraLerp * Math.max(0.5, dtSeconds * 60));
+    this.smoothFocusWorld.x += (this.playerState.position.x - this.smoothFocusWorld.x) * alpha;
+    this.smoothFocusWorld.y += (this.playerState.position.y - this.smoothFocusWorld.y) * alpha;
+
+    const focusScreen = worldToScreen(this.smoothFocusWorld, this.arenaConfig);
+    this.cameras.main.centerOn(Math.round(focusScreen.x), Math.round(focusScreen.y));
+
+    // 3. Render synchronized frame
+    this.arenaRenderer?.renderArena(this.smoothFocusWorld);
     this.playerRenderer?.render(this.playerState);
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
     this.enemyRenderer?.render(
@@ -283,7 +295,7 @@ export class ArenaScene extends Phaser.Scene {
     if (!this.statusText) return;
     if (!this.movementConfig.showDebugCoords) {
       this.statusText.setText(
-        `War of Five Rifts | ${this.arenaConfig.cols}x${this.arenaConfig.rows} Arena (View ${this.arenaConfig.maxViewCols}x${this.arenaConfig.maxViewRows})`
+        `War of Five Rifts | ${this.arenaConfig.cols}x${this.arenaConfig.rows} Arena (View ${this.arenaConfig.maxViewCols}x${this.arenaConfig.maxViewRows}, R=${this.arenaConfig.sightRadiusTiles})`
       );
       return;
     }
@@ -291,7 +303,7 @@ export class ArenaScene extends Phaser.Scene {
     const enemiesActive = this.waveState.enemyPool.getActiveCount();
     const eShots = this.waveState.enemyProjectilePool.getActiveCount();
     this.statusText.setText(
-      `War of Five Rifts | T-02B (${this.arenaConfig.cols}x${this.arenaConfig.rows}, View ${this.arenaConfig.maxViewCols}x${this.arenaConfig.maxViewRows}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})`
+      `War of Five Rifts | T-02A1/A2 (${this.arenaConfig.cols}x${this.arenaConfig.rows}, R=${this.arenaConfig.sightRadiusTiles}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})`
     );
   }
 }

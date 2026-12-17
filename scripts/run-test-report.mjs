@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -49,7 +49,6 @@ const combinedOutput = `${testResult.stdout || ''}${testResult.stderr || ''}`;
 process.stdout.write(testResult.stdout || '');
 process.stderr.write(testResult.stderr || '');
 
-// Parse ✔ / ✖ lines and summary lines to mirror WebStorm's clear test overview in GitHub
 const lines = combinedOutput.split(/\r?\n/);
 const passedTests = [];
 const failedTests = [];

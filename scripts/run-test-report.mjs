@@ -11,15 +11,27 @@ if (tscResult.stdout) process.stdout.write(tscResult.stdout);
 if (tscResult.stderr) process.stderr.write(tscResult.stderr);
 
 if (tscResult.status !== 0) {
+  const compilerOutput = `${tscResult.stdout || ''}\n${tscResult.stderr || ''}`.trim();
   const failMarkdown = [
     '## Testrapportage — War of Five Rifts',
     '',
     '- **Status:** ❌ Build / Typecheck voor tests mislukt (`tsc -p tsconfig.test.json`)',
     '',
+    '### Verbeterpunten (direct over te nemen)',
+    '',
+    '```text',
+    'Verbeterpunt-ID: DEF-BUILD-001',
+    'Gekoppelde Eis / Taak: Testbuild & Typecheck (tsconfig.test.json)',
+    'Ernst: Hoog',
+    'Reproduceerbare stappen: Draai `npm run test:report` of `npx tsc -p tsconfig.test.json`.',
+    'Verwacht vs. Werkelijk: TypeScript-testbuild slaagt met exit code 0; werkelijk mislukt.',
+    'Mogelijke oorzaak: Typefout, ontbrekende import of fout pad in src/ of tests/.',
+    'Voorgestelde fix: Los de onderstaande compilerfouten op en draai `npm run test:report` opnieuw.',
+    '```',
+    '',
     '### Compiler-uitvoer',
     '```text',
-    (tscResult.stdout || '').trim(),
-    (tscResult.stderr || '').trim(),
+    compilerOutput || '(Geen compiler-uitvoer ontvangen)',
     '```',
     ''
   ].join('\n');
@@ -37,7 +49,6 @@ const testFiles = fs
   .sort()
   .map((f) => path.posix.join('tests/unit', f));
 
-// Use valid Node.js test runner flag `--test-reporter=spec`
 const testResult = spawnSync(
   process.execPath,
   ['--test', '--test-reporter=spec', ...testFiles],
@@ -89,6 +100,24 @@ const mdSections = [
 ];
 
 if (failedTests.length > 0) {
+  mdSections.push('### Verbeterpunten (direct over te nemen)');
+  mdSections.push('');
+  failedTests.forEach((ft, idx) => {
+    const idNum = String(idx + 1).padStart(3, '0');
+    const idMatch = ft.match(/^(ATC-[A-Z0-9-]+)/i);
+    const linkedId = idMatch ? idMatch[1] : 'Unit-Test';
+    mdSections.push('```text');
+    mdSections.push(`Verbeterpunt-ID: DEF-TEST-${idNum}`);
+    mdSections.push(`Gekoppelde Eis / Taak: ${linkedId}`);
+    mdSections.push('Ernst: Hoog');
+    mdSections.push('Reproduceerbare stappen: Draai `npm run test:report` of `npm test`.');
+    mdSections.push(`Verwacht vs. Werkelijk: Testcase "${ft}" slaagt; werkelijk gefaald.`);
+    mdSections.push('Mogelijke oorzaak: Zie uitvoerdetails hieronder voor de exacte assertion of foutmelding.');
+    mdSections.push('Voorgestelde fix: Pas de getroffen gameplay-logica of testcase aan en herhaal `npm run test:report`.');
+    mdSections.push('```');
+    mdSections.push('');
+  });
+
   mdSections.push('### Gefaalde tests');
   for (const ft of failedTests) {
     mdSections.push(`- ❌ ${ft}`);

@@ -189,10 +189,13 @@ export class IsoArenaRenderer {
     if (!this.config.circularFogOfWar) {
       return 'visible';
     }
+    const key = tileY * this.config.cols + tileX;
+    if (!this.initialized) {
+      return this.exploredTiles.has(key) ? 'explored' : 'unexplored';
+    }
     if (isWithinCircularSight(tileX, tileY, focusWorld, this.config.sightRadiusTiles, 0)) {
       return 'visible';
     }
-    const key = tileY * this.config.cols + tileX;
     return this.exploredTiles.has(key) ? 'explored' : 'unexplored';
   }
 

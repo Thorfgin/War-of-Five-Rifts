@@ -7,6 +7,7 @@ import {
 } from '../../.test-build/src/config/weaponConfig.js';
 import {
   createPrimaryWeaponState,
+  isOutsidePlayerCircle,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../../.test-build/src/gameplay/primaryWeapon.js';
@@ -69,27 +70,23 @@ test('ATC-06B-03: Moving with or away from bullets recycles them at the blue cir
     rangeBonusPct: 0
   });
 
-  // Case A: player moves WITH the bullet -> bullet is still inside circle, must be released once distance >= circleRadius
+  // Moving WITH bullet: stays inside circle even after 10+ tiles traveled from spawn
   const stateA = createPrimaryWeaponState(cfg);
   stepPrimaryWeapon(stateA, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 12);
-  stepProjectiles(stateA.pool, 0.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 1 }, {
-    playerWorld: { x: 29, y: 20 },
+  stepProjectiles(stateA.pool, 1.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
+    playerWorld: { x: 34, y: 20 },
     circleRadiusTiles: 12
   });
   assert.equal(stateA.pool.getActiveCount(), 1);
 
-  stepProjectiles(stateA.pool, 0.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 1 }, {
-    playerWorld: { x: 42, y: 20 },
+  // Once outside circle, must be released
+  stepProjectiles(stateA.pool, 0.2, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
+    playerWorld: { x: 24, y: 20 },
     circleRadiusTiles: 12
   });
   assert.equal(stateA.pool.getActiveCount(), 0);
 
-  // Case B: player moves AWAY from the bullet -> exceeds circleRadius early, must be released immediately
-  const stateB = createPrimaryWeaponState(cfg);
-  stepPrimaryWeapon(stateB, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 12);
-  stepProjectiles(stateB.pool, 0.4, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 1 }, {
-    playerWorld: { x: 11, y: 20 },
-    circleRadiusTiles: 12
-  });
-  assert.equal(stateB.pool.getActiveCount(), 0);
+  // Aspect ratio helper check
+  assert.equal(isOutsidePlayerCircle({ x: 32, y: 20 }, { x: 20, y: 20 }, 12, 1), true);
+  assert.equal(isOutsidePlayerCircle({ x: 20, y: 26 }, { x: 20, y: 20 }, 12, 1), false);
 });

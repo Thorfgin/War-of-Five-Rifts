@@ -153,6 +153,18 @@ export function stepPrimaryWeapon(
 export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
+  readonly isoAspectRatio?: number;
+}
+
+export function isOutsidePlayerCircle(
+  projectileWorld: WorldPoint,
+  playerWorld: WorldPoint,
+  circleRadiusTiles: number,
+  isoAspectRatio = 1
+): boolean {
+  const dx = projectileWorld.x - playerWorld.x;
+  const dy = (projectileWorld.y - playerWorld.y) * isoAspectRatio;
+  return Math.hypot(dx, dy) >= circleRadiusTiles;
 }
 
 export function stepProjectiles(
@@ -172,6 +184,10 @@ export function stepProjectiles(
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
       : undefined;
+  const isoAspectRatio =
+    typeof options?.isoAspectRatio === 'number' && options.isoAspectRatio > 0
+      ? options.isoAspectRatio
+      : 1;
 
   let activeAfterStep = 0;
   const items = pool.getAllItems();
@@ -194,22 +210,24 @@ export function stepProjectiles(
     const stepDx = p.velocity.x * clampedDt;
     const stepDy = p.velocity.y * clampedDt;
     const stepDist = Math.hypot(stepDx, stepDy);
-    const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
 
-    if (remainingRange <= 1e-6) {
-      pool.release(p);
-      continue;
-    }
-
-    if (stepDist >= remainingRange && stepDist > 1e-6) {
-      const ratio = remainingRange / stepDist;
-      p.worldPos.x += stepDx * ratio;
-      p.worldPos.y += stepDy * ratio;
-      p.traveledDistanceTiles = p.maxRangeTiles;
-      p.groundHitbox.cx = p.worldPos.x;
-      p.groundHitbox.cy = p.worldPos.y;
-      pool.release(p);
-      continue;
+    const useCircleBounds = Boolean(playerWorld && circleRadiusTiles !== undefined);
+    if (!useCircleBounds) {
+      const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
+      if (remainingRange <= 1e-6) {
+        pool.release(p);
+        continue;
+      }
+      if (stepDist >= remainingRange && stepDist > 1e-6) {
+        const ratio = remainingRange / stepDist;
+        p.worldPos.x += stepDx * ratio;
+        p.worldPos.y += stepDy * ratio;
+        p.traveledDistanceTiles = p.maxRangeTiles;
+        p.groundHitbox.cx = p.worldPos.x;
+        p.groundHitbox.cy = p.worldPos.y;
+        pool.release(p);
+        continue;
+      }
     }
 
     p.worldPos.x += stepDx;
@@ -221,13 +239,8 @@ export function stepProjectiles(
       continue;
     }
 
-    // Dynamic blue-circle boundary check relative to the player's current position
-    if (playerWorld && circleRadiusTiles !== undefined) {
-      const distFromPlayer = Math.hypot(
-        p.worldPos.x - playerWorld.x,
-        p.worldPos.y - playerWorld.y
-      );
-      if (distFromPlayer >= circleRadiusTiles) {
+    if (useCircleBounds && playerWorld && circleRadiusTiles !== undefined) {
+      if (isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles, isoAspectRatio)) {
         pool.release(p);
         continue;
       }

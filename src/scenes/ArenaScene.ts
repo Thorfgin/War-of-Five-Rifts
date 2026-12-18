@@ -205,8 +205,12 @@ export class ArenaScene extends Phaser.Scene {
 
   public create(): void {
     const arenaGraphics = this.add.graphics();
+    arenaGraphics.setDepth(LAYER_DEPTH.ARENA_FLOOR);
     this.arenaRenderer = new IsoArenaRenderer(arenaGraphics, this.arenaConfig);
-    this.arenaRenderer.renderArena();
+
+    const fogGraphics = this.add.graphics();
+    applyFogOverlayLayerDepth(fogGraphics, this.arenaConfig);
+    this.fogOverlayGraphics = fogGraphics;
 
     const playerGraphics = this.add.graphics();
     this.playerRenderer = new PlayerMarkerRenderer(
@@ -231,6 +235,7 @@ export class ArenaScene extends Phaser.Scene {
       this.arenaConfig,
       this.movementConfig
     );
+    this.arenaRenderer.renderArena(this.playerState.position);
     this.pointerWorld = { ...this.playerState.position };
     this.playerRenderer.render(this.playerState);
     this.projectileRenderer.render(this.weaponState.pool.getAllItems());
@@ -242,7 +247,8 @@ export class ArenaScene extends Phaser.Scene {
       bounds.width + 240,
       bounds.height + 240
     );
-    this.cameras.main.centerOn(0, bounds.height * 0.5 + this.arenaConfig.originY);
+    const startScreen = worldToScreen(this.playerState.position, this.arenaConfig);
+    this.cameras.main.centerOn(startScreen.x, startScreen.y);
 
     if (this.input.keyboard) {
       this.wasdKeys = this.input.keyboard.addKeys({
@@ -261,7 +267,7 @@ export class ArenaScene extends Phaser.Scene {
         backgroundColor: '#0f172a'
       })
       .setScrollFactor(0)
-      .setDepth(10);
+      .setDepth(50);
 
     this.updateStatusHud();
 
@@ -370,6 +376,12 @@ export class ArenaScene extends Phaser.Scene {
       nextState.position.y !== this.playerState.position.y;
 
     this.playerState = nextState;
+
+    // Keep the sight/range circle and camera centered on the player
+    this.arenaRenderer?.renderArena(this.playerState.position);
+    const playerScreen = worldToScreen(this.playerState.position, this.arenaConfig);
+    this.cameras.main.centerOn(playerScreen.x, playerScreen.y);
+
     this.playerRenderer?.render(this.playerState);
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
 

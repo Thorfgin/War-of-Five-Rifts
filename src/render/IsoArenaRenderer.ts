@@ -138,18 +138,18 @@ export function computeTileFogAlpha(
   const dx = tileX + 0.5 - focusWorld.x;
   const dy = tileY + 0.5 - focusWorld.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const innerRadius = sightRadiusTiles * 0.68;
-  const outerRadius = sightRadiusTiles + 1.5;
+  const innerRadius = sightRadiusTiles * 0.65;
+  const outerRadius = sightRadiusTiles + 2.5;
+  const minAlpha = 0.2;
   if (dist <= innerRadius) {
     return 1;
   }
   if (dist >= outerRadius) {
-    return 0;
+    return minAlpha;
   }
   const t = (dist - innerRadius) / (outerRadius - innerRadius);
-  // Smoothstep falloff into the fog boundary
   const smooth = t * t * (3 - 2 * t);
-  return Math.max(0, Math.min(1, 1 - smooth));
+  return Math.max(minAlpha, Math.min(1, 1 - smooth * (1 - minAlpha)));
 }
 
 export class IsoArenaRenderer {

@@ -187,11 +187,6 @@ export function isOutsidePlayerCircle(
   return Math.hypot(dx, dy * ratio) >= circleRadiusTiles;
 }
 
-/**
- * Computes the earliest hit fraction t in [0, 1] where segment P(t) = start + t*(end - start)
- * crosses the isometric ellipse around center with radii (rx, ry).
- * Returns null if the segment does not exit the ellipse.
- */
 export function computeEllipseExitHitT(
   start: WorldPoint,
   end: WorldPoint,
@@ -234,6 +229,7 @@ export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
   readonly isoEllipseRadiusTiles?: IsoEllipseRadii;
+  readonly fogRadiusTiles?: number;
   readonly rangeMode?: RangeMode;
   /**
    * @deprecated Prefer isoEllipseRadiusTiles for 2:1 isometric rendering.
@@ -258,6 +254,10 @@ export function stepProjectiles(
   const circleRadiusTiles =
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
+      : undefined;
+  const fogRadiusTiles =
+    typeof options?.fogRadiusTiles === 'number' && options.fogRadiusTiles > 0
+      ? options.fogRadiusTiles
       : undefined;
   const ellipse: IsoEllipseRadii | undefined =
     options?.isoEllipseRadiusTiles ??
@@ -287,6 +287,11 @@ export function stepProjectiles(
     const stepDy = p.velocity.y * clampedDt;
     const stepDist = Math.hypot(stepDx, stepDy);
 
+    const candidateEnd: WorldPoint = {
+      x: p.worldPos.x + stepDx,
+      y: p.worldPos.y + stepDy
+    };
+
     if (mode === 'world_range') {
       const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
       if (remainingRange <= 1e-6) {
@@ -303,15 +308,23 @@ export function stepProjectiles(
         pool.release(p);
         continue;
       }
-      p.worldPos.x += stepDx;
-      p.worldPos.y += stepDy;
+      p.worldPos.x = candidateEnd.x;
+      p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
     } else {
-      // circle_clip contract: swept segment test against shared isometric ellipse around playerWorld
-      const candidateEnd: WorldPoint = {
-        x: p.worldPos.x + stepDx,
-        y: p.worldPos.y + stepDy
-      };
+      // circle_clip: always clip on Fog of War radius (if given) AND on the blue circle/ellipse
+      if (playerWorld && fogRadiusTiles !== undefined) {
+        const fogEllipse: IsoEllipseRadii = { rx: fogRadiusTiles, ry: fogRadiusTiles };
+        const fogHitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, fogEllipse);
+        if (fogHitT !== null) {
+          p.worldPos.x = p.prevWorldPos.x + stepDx * fogHitT;
+          p.worldPos.y = p.prevWorldPos.y + stepDy * fogHitT;
+          p.groundHitbox.cx = p.worldPos.x;
+          p.groundHitbox.cy = p.worldPos.y;
+          pool.release(p);
+          continue;
+        }
+      }
 
       if (playerWorld && ellipse) {
         const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, ellipse);

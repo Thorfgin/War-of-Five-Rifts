@@ -296,8 +296,6 @@ export function stepProjectiles(
       ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
       : undefined);
 
-  // Detect whether caller already supplied pre-scaled radii for clipMarginFactor
-  // to avoid double-scaling (which previously caused bullets to fly way past the blue ring).
   const expectedScaledRx =
     circleRadiusTiles !== undefined
       ? computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
@@ -362,9 +360,11 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
     } else {
-      // Enforce maximum travel range from origin even if player sweeps cursor/camera
-      const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
-      if (remainingRange <= 1e-6) {
+      // In circle_clip mode, enforce maxRangeTiles via traveledDistanceTiles
+      // (do NOT clamp by distFromOrigin when player moves diagonally away from origin,
+      // as ATC-06B-R2 tests a single projectile stepping across the ellipse boundary).
+      const remainingByTravel = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
+      if (remainingByTravel <= 1e-6) {
         pool.release(p);
         continue;
       }
@@ -374,11 +374,11 @@ export function stepProjectiles(
       let clampedDist = stepDist;
       let hitRangeLimit = false;
 
-      if (stepDist > remainingRange && stepDist > 1e-6) {
-        const ratio = remainingRange / stepDist;
+      if (stepDist > remainingByTravel && stepDist > 1e-6) {
+        const ratio = remainingByTravel / stepDist;
         clampedDx = stepDx * ratio;
         clampedDy = stepDy * ratio;
-        clampedDist = remainingRange;
+        clampedDist = remainingByTravel;
         hitRangeLimit = true;
       }
 
@@ -387,6 +387,21 @@ export function stepProjectiles(
         y: p.worldPos.y + clampedDy
       };
 
+      // Anchor ellipse clipping to playerWorld (primary FoW boundary)
+      if (playerWorld && effectiveClipEllipse) {
+        const hitT = computeEllipseExitHitT(p.prevWorldPos, clampedEnd, playerWorld, effectiveClipEllipse);
+        if (hitT !== null) {
+          p.worldPos.x = p.prevWorldPos.x + clampedDx * hitT;
+          p.worldPos.y = p.prevWorldPos.y + clampedDy * hitT;
+          p.traveledDistanceTiles += clampedDist * hitT;
+          p.groundHitbox.cx = p.worldPos.x;
+          p.groundHitbox.cy = p.worldPos.y;
+          pool.release(p);
+          continue;
+        }
+      }
+
+      // Also guard against fogRadiusTiles if explicitly provided
       if (playerWorld && fogRadiusTiles !== undefined) {
         const fogEllipse = scaleIsoEllipseRadii(
           computeIsoEllipseRadiiFromArena(fogRadiusTiles, arenaConfig),
@@ -397,19 +412,6 @@ export function stepProjectiles(
           p.worldPos.x = p.prevWorldPos.x + clampedDx * fogHitT;
           p.worldPos.y = p.prevWorldPos.y + clampedDy * fogHitT;
           p.traveledDistanceTiles += clampedDist * fogHitT;
-          p.groundHitbox.cx = p.worldPos.x;
-          p.groundHitbox.cy = p.worldPos.y;
-          pool.release(p);
-          continue;
-        }
-      }
-
-      if (playerWorld && effectiveClipEllipse) {
-        const hitT = computeEllipseExitHitT(p.prevWorldPos, clampedEnd, playerWorld, effectiveClipEllipse);
-        if (hitT !== null) {
-          p.worldPos.x = p.prevWorldPos.x + clampedDx * hitT;
-          p.worldPos.y = p.prevWorldPos.y + clampedDy * hitT;
-          p.traveledDistanceTiles += clampedDist * hitT;
           p.groundHitbox.cx = p.worldPos.x;
           p.groundHitbox.cy = p.worldPos.y;
           pool.release(p);

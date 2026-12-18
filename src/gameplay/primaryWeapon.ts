@@ -362,15 +362,41 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
     } else {
+      // Enforce maximum travel range from origin even if player sweeps cursor/camera
+      const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
+      if (remainingRange <= 1e-6) {
+        pool.release(p);
+        continue;
+      }
+
+      let clampedDx = stepDx;
+      let clampedDy = stepDy;
+      let clampedDist = stepDist;
+      let hitRangeLimit = false;
+
+      if (stepDist > remainingRange && stepDist > 1e-6) {
+        const ratio = remainingRange / stepDist;
+        clampedDx = stepDx * ratio;
+        clampedDy = stepDy * ratio;
+        clampedDist = remainingRange;
+        hitRangeLimit = true;
+      }
+
+      const clampedEnd: WorldPoint = {
+        x: p.worldPos.x + clampedDx,
+        y: p.worldPos.y + clampedDy
+      };
+
       if (playerWorld && fogRadiusTiles !== undefined) {
         const fogEllipse = scaleIsoEllipseRadii(
           computeIsoEllipseRadiiFromArena(fogRadiusTiles, arenaConfig),
           clipMarginFactor
         );
-        const fogHitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, fogEllipse);
+        const fogHitT = computeEllipseExitHitT(p.prevWorldPos, clampedEnd, playerWorld, fogEllipse);
         if (fogHitT !== null) {
-          p.worldPos.x = p.prevWorldPos.x + stepDx * fogHitT;
-          p.worldPos.y = p.prevWorldPos.y + stepDy * fogHitT;
+          p.worldPos.x = p.prevWorldPos.x + clampedDx * fogHitT;
+          p.worldPos.y = p.prevWorldPos.y + clampedDy * fogHitT;
+          p.traveledDistanceTiles += clampedDist * fogHitT;
           p.groundHitbox.cx = p.worldPos.x;
           p.groundHitbox.cy = p.worldPos.y;
           pool.release(p);
@@ -379,11 +405,11 @@ export function stepProjectiles(
       }
 
       if (playerWorld && effectiveClipEllipse) {
-        const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, effectiveClipEllipse);
+        const hitT = computeEllipseExitHitT(p.prevWorldPos, clampedEnd, playerWorld, effectiveClipEllipse);
         if (hitT !== null) {
-          p.worldPos.x = p.prevWorldPos.x + stepDx * hitT;
-          p.worldPos.y = p.prevWorldPos.y + stepDy * hitT;
-          p.traveledDistanceTiles += stepDist * hitT;
+          p.worldPos.x = p.prevWorldPos.x + clampedDx * hitT;
+          p.worldPos.y = p.prevWorldPos.y + clampedDy * hitT;
+          p.traveledDistanceTiles += clampedDist * hitT;
           p.groundHitbox.cx = p.worldPos.x;
           p.groundHitbox.cy = p.worldPos.y;
           pool.release(p);
@@ -391,9 +417,16 @@ export function stepProjectiles(
         }
       }
 
-      p.worldPos.x = candidateEnd.x;
-      p.worldPos.y = candidateEnd.y;
-      p.traveledDistanceTiles += stepDist;
+      p.worldPos.x = clampedEnd.x;
+      p.worldPos.y = clampedEnd.y;
+      p.traveledDistanceTiles += clampedDist;
+
+      if (hitRangeLimit) {
+        p.groundHitbox.cx = p.worldPos.x;
+        p.groundHitbox.cy = p.worldPos.y;
+        pool.release(p);
+        continue;
+      }
 
       if (
         playerWorld &&

@@ -32,7 +32,7 @@ import {
   WorldEntityLike
 } from '../gameplay/arenaSceneFogSync.js';
 import { LAYER_DEPTH } from '../gameplay/fogVisibility.js';
-import { getArenaScreenBounds, screenToWorld, worldToScreen } from '../math/isometry.js';
+import { clampWorldToArena, getArenaScreenBounds, screenToWorld, worldToScreen } from '../math/isometry.js';
 import { GraphicsLike, IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
@@ -55,6 +55,10 @@ export interface ArenaSceneHostLike {
     };
   };
 }
+
+const WAVE_SPAWN_INTERVAL_SECONDS = 3.5;
+const WAVE_MAX_ACTIVE_ENEMIES = 24;
+const WAVE_BATCH_SIZE = 3;
 
 export class ArenaScene extends Phaser.Scene {
   private arenaConfig: ArenaConfig = createArenaConfig();
@@ -80,6 +84,7 @@ export class ArenaScene extends Phaser.Scene {
   private playerInvulnRemainingSeconds = 0;
   private enemiesDefeated = 0;
   private playerHitsTaken = 0;
+  private spawnCounter = 0;
 
   // Fog / unit-test coupling state
   private hostScene?: ArenaSceneHostLike;
@@ -237,6 +242,42 @@ export class ArenaScene extends Phaser.Scene {
         this.enemyConfig
       );
     }
+    this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
+  }
+
+  private stepWaveSpawner(playerWorld: { x: number; y: number }, dtSeconds: number): void {
+    this.waveState.spawnCooldownRemainingSeconds = Math.max(
+      0,
+      this.waveState.spawnCooldownRemainingSeconds - dtSeconds
+    );
+    if (this.waveState.spawnCooldownRemainingSeconds > 0) {
+      return;
+    }
+
+    const activeEnemies = this.waveState.enemyPool.getActiveCount();
+    if (activeEnemies >= WAVE_MAX_ACTIVE_ENEMIES) {
+      this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
+      return;
+    }
+
+    const spawnRadius = Math.max(8, this.weaponConfig.baseRangeTiles * 0.85);
+    const toSpawn = Math.min(WAVE_BATCH_SIZE, WAVE_MAX_ACTIVE_ENEMIES - activeEnemies);
+
+    for (let i = 0; i < toSpawn; i++) {
+      this.spawnCounter += 1;
+      const angle = (this.spawnCounter * 2.39996323) % (Math.PI * 2); // golden angle distribution
+      const candidate = clampWorldToArena(
+        {
+          x: playerWorld.x + Math.cos(angle) * spawnRadius,
+          y: playerWorld.y + Math.sin(angle) * spawnRadius
+        },
+        this.arenaConfig
+      );
+      const archetype = this.spawnCounter % 3 === 0 ? 'skirmisher' : 'runner';
+      spawnEnemy(this.waveState, archetype, candidate, this.arenaConfig, this.enemyConfig);
+    }
+
+    this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
   }
 
   private renderEnemies(): void {
@@ -366,14 +407,24 @@ export class ArenaScene extends Phaser.Scene {
 
   private syncPointerWorld(pointer: Phaser.Input.Pointer): void {
     const cam = this.cameras.main;
-    const worldPoint =
-      typeof pointer.positionToCamera === 'function'
-        ? (pointer.positionToCamera(cam) as { x?: number; y?: number })
-        : { x: pointer.worldX, y: pointer.worldY };
-    const screenX = typeof worldPoint?.x === 'number' ? worldPoint.x : pointer.worldX;
-    const screenY = typeof worldPoint?.y === 'number' ? worldPoint.y : pointer.worldY;
+    const screenX = typeof pointer.x === 'number' ? pointer.x : pointer.worldX;
+    const screenY = typeof pointer.y === 'number' ? pointer.y : pointer.worldY;
+
+    let worldX = pointer.worldX;
+    let worldY = pointer.worldY;
+    if (cam && typeof cam.getWorldPoint === 'function') {
+      const wp = cam.getWorldPoint(screenX, screenY) as { x?: number; y?: number };
+      if (typeof wp?.x === 'number' && typeof wp?.y === 'number') {
+        worldX = wp.x;
+        worldY = wp.y;
+      }
+    } else if (cam) {
+      worldX = screenX + cam.scrollX;
+      worldY = screenY + cam.scrollY;
+    }
+
     this.pointerWorld = screenToWorld(
-      { x: screenX, y: screenY },
+      { x: worldX, y: worldY },
       this.arenaConfig
     );
   }
@@ -405,6 +456,12 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
+    // Move player & camera first so pointer-to-world uses the current frame's camera transform
+    this.playerState = nextState;
+    this.arenaRenderer?.renderArena(this.playerState.position);
+    const playerScreen = worldToScreen(this.playerState.position, this.arenaConfig);
+    this.cameras.main.centerOn(playerScreen.x, playerScreen.y);
+
     const activePointer = this.input.activePointer;
     if (activePointer) {
       this.syncPointerWorld(activePointer);
@@ -415,7 +472,7 @@ export class ArenaScene extends Phaser.Scene {
 
     stepPrimaryWeapon(
       this.weaponState,
-      nextState.position,
+      this.playerState.position,
       this.pointerWorld,
       fireRequested,
       dtSeconds,
@@ -432,16 +489,17 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig,
       {
         rangeMode: this.weaponConfig.rangeMode,
-        playerWorld: nextState.position,
+        playerWorld: this.playerState.position,
         circleRadiusTiles: sightRadiusTiles,
         isoEllipseRadiusTiles: ellipse,
         clipMarginFactor: CIRCLE_CLIP_MARGIN_FACTOR
       }
     );
 
+    this.stepWaveSpawner(this.playerState.position, dtSeconds);
     stepEnemies(
       this.waveState,
-      nextState.position,
+      this.playerState.position,
       dtSeconds,
       this.arenaConfig,
       this.enemyConfig,
@@ -455,7 +513,7 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     const collisionResult = resolveCombatGroundCollisions(
-      nextState.groundHitbox,
+      this.playerState.groundHitbox,
       this.weaponState.pool,
       this.waveState,
       {
@@ -475,17 +533,11 @@ export class ArenaScene extends Phaser.Scene {
       nextState.position.x !== this.playerState.position.x ||
       nextState.position.y !== this.playerState.position.y;
 
-    this.playerState = nextState;
-
-    this.arenaRenderer?.renderArena(this.playerState.position);
-    const playerScreen = worldToScreen(this.playerState.position, this.arenaConfig);
-    this.cameras.main.centerOn(playerScreen.x, playerScreen.y);
-
     this.playerRenderer?.render(this.playerState);
     this.renderEnemies();
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
 
-    if (moved && this.movementConfig.showDebugCoords) {
+    if (moved || this.movementConfig.showDebugCoords) {
       this.updateStatusHud();
     }
   }

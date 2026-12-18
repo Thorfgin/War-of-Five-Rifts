@@ -99,7 +99,11 @@ export function resolveEnemyArchetype(enemy: EnemyRenderItem): string {
   return String(enemy.archetype ?? enemy.kind ?? enemy.type ?? 'runner').toLowerCase();
 }
 
-function computeFogEntityAlpha(pos: WorldPoint, fogContext?: FogRenderContext): number {
+export function computeFogEntityAlpha(
+  pos: WorldPoint,
+  fogContext?: FogRenderContext,
+  fadeBandTiles = 3.0
+): number {
   if (!fogContext || typeof fogContext.sightRadiusTiles !== 'number') {
     return 1;
   }
@@ -107,15 +111,18 @@ function computeFogEntityAlpha(pos: WorldPoint, fogContext?: FogRenderContext): 
   const dy = pos.y - fogContext.focusWorld.y;
   const dist = Math.hypot(dx, dy);
   const inner = fogContext.sightRadiusTiles;
-  const outer = inner + 2.0;
+  const band = Math.max(0.25, fadeBandTiles);
+  const outer = inner + band;
   if (dist <= inner) {
     return 1;
   }
   if (dist >= outer) {
     return 0;
   }
-  const t = (outer - dist) / (outer - inner);
-  return t * t * (3 - 2 * t);
+  const t = (outer - dist) / band;
+  const smooth = t * t * (3 - 2 * t);
+  // Blend slightly toward linear so fade-out starts noticeably at the FOV edge
+  return 0.35 * t + 0.65 * smooth;
 }
 
 export class EnemyRenderer {
@@ -155,7 +162,7 @@ export class EnemyRenderer {
     for (const enemy of activeEnemies) {
       const pos = resolveEnemyWorldPos(enemy);
       const alpha = computeFogEntityAlpha(pos, fogContext);
-      if (alpha <= 0.02) continue;
+      if (alpha <= 0.01) continue;
 
       const screen = worldToScreen(pos, this.arenaConfig);
       const arch = resolveEnemyArchetype(enemy);

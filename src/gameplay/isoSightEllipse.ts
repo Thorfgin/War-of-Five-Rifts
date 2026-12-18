@@ -2,13 +2,14 @@ import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { WorldPoint } from '../types/core.js';
 
 export const SIGHT_ELLIPSE_CLIP_MARGIN_FACTOR = 1.045;
+export const ROTATED_ISO_NORM_TOLERANCE = 1.05;
 
 export interface IsoSightEllipseSpec {
   readonly centerWorld: WorldPoint;
   readonly radiusTiles: number;
   readonly clipMarginFactor: number;
-  readonly tileWidth: number;
-  readonly tileHeight: number;
+  readonly ratio: number;
+  readonly clipRadiusTiles: number;
 }
 
 export function createIsoSightEllipseSpec(
@@ -17,48 +18,55 @@ export function createIsoSightEllipseSpec(
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
   clipMarginFactor: number = SIGHT_ELLIPSE_CLIP_MARGIN_FACTOR
 ): IsoSightEllipseSpec {
+  const safeRadius = Math.max(0.5, radiusTiles);
+  const safeMargin =
+    Number.isFinite(clipMarginFactor) && clipMarginFactor > 0
+      ? clipMarginFactor
+      : 1;
+  const ratio = Math.max(
+    1,
+    arenaConfig.tileWidth / Math.max(1, arenaConfig.tileHeight)
+  );
+
   return {
     centerWorld: { x: centerWorld.x, y: centerWorld.y },
-    radiusTiles: Math.max(0.5, radiusTiles),
-    clipMarginFactor: Number.isFinite(clipMarginFactor) && clipMarginFactor > 0 ? clipMarginFactor : 1,
-    tileWidth: Math.max(1, arenaConfig.tileWidth),
-    tileHeight: Math.max(1, arenaConfig.tileHeight)
+    radiusTiles: safeRadius,
+    clipMarginFactor: safeMargin,
+    ratio,
+    clipRadiusTiles: safeRadius * safeMargin
   };
 }
 
 /**
- * Normalized rotated 2:1 isometric ellipse metric (d^2) for `point` relative to
- * `spec.centerWorld`, using `effectiveRadius = spec.radiusTiles * spec.clipMarginFactor`.
- * Matches the projected 2:1 isometric screen-space ellipse axes:
+ * Rotated 2:1 isometric FoW ellipse metric (d^2) matching the projected screen
+ * ellipse and ATC-06B-ISO-CLIP-01:
  *   sx = (dx - dy) / ratio
  *   sy = dx + dy
+ *   normSq = (sx^2 + sy^2) / clipRadiusTiles^2
  */
 export function computeIsoSightEllipseNormSq(
   point: WorldPoint,
   spec: IsoSightEllipseSpec
 ): number {
-  const ratio = Math.max(1, spec.tileWidth / Math.max(1, spec.tileHeight));
-  const effectiveR = Math.max(1e-6, spec.radiusTiles * spec.clipMarginFactor);
   const dx = point.x - spec.centerWorld.x;
   const dy = point.y - spec.centerWorld.y;
-  const sx = (dx - dy) / ratio;
+  const sx = (dx - dy) / Math.max(1, spec.ratio);
   const sy = dx + dy;
-  return (sx * sx + sy * sy) / (effectiveR * effectiveR);
+  const denom = Math.max(1e-6, spec.clipRadiusTiles * spec.clipRadiusTiles);
+  return (sx * sx + sy * sy) / denom;
 }
 
 export function isInsideIsoSightEllipse(
   point: WorldPoint,
-  spec: IsoSightEllipseSpec
+  spec: IsoSightEllipseSpec,
+  tolerance: number = ROTATED_ISO_NORM_TOLERANCE
 ): boolean {
-  return computeIsoSightEllipseNormSq(point, spec) < 1;
+  return computeIsoSightEllipseNormSq(point, spec) <= tolerance;
 }
 
 /**
- * Swept segment-vs-ellipse intersection parameter t in [0, 1] for `[start, end]`.
- * Returns:
- * - 0 if `start` is already outside the ellipse
- * - null if both `start` and `end` are inside
- * - t in (0, 1] for the first exit intersection along the segment
+ * Exact bisection swept segment-vs-ellipse exit parameter t in [0, 1] along
+ * [start, end] against the unified rotated 2:1 FoW ellipse.
  */
 export function computeIsoSightEllipseExitT(
   start: WorldPoint,
@@ -77,7 +85,7 @@ export function computeIsoSightEllipseExitT(
 
   let lo = 0;
   let hi = 1;
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     const mid = 0.5 * (lo + hi);
     const mx = start.x + (end.x - start.x) * mid;
     const my = start.y + (end.y - start.y) * mid;
@@ -88,14 +96,4 @@ export function computeIsoSightEllipseExitT(
     }
   }
   return hi;
-}
-
-export function isMovingAwayFromEllipseCenter(
-  point: WorldPoint,
-  velocity: WorldPoint,
-  centerWorld: WorldPoint
-): boolean {
-  const rx = point.x - centerWorld.x;
-  const ry = point.y - centerWorld.y;
-  return rx * velocity.x + ry * velocity.y > 0;
 }

@@ -13,10 +13,10 @@ import {
   computeIsoSightEllipseExitT,
   createIsoSightEllipseSpec,
   isInsideIsoSightEllipse,
-  isMovingAwayFromEllipseCenter
+  SIGHT_ELLIPSE_CLIP_MARGIN_FACTOR
 } from './isoSightEllipse.js';
 
-export const CIRCLE_CLIP_MARGIN_FACTOR = 1.045;
+export const CIRCLE_CLIP_MARGIN_FACTOR = SIGHT_ELLIPSE_CLIP_MARGIN_FACTOR;
 
 export interface IsoEllipseRadii {
   readonly rx: number;
@@ -171,9 +171,6 @@ export function stepPrimaryWeapon(
   return true;
 }
 
-/**
- * Computes 2:1 isometric ellipse radii in tile units matching the rendered FoW circle.
- */
 export function computeIsoEllipseRadiiFromArena(
   rangeTiles: number,
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
@@ -260,20 +257,6 @@ export function computeEllipseExitHitT(
   return Math.max(0, Math.min(1, t));
 }
 
-/**
- * Checks whether a projectile's displacement vector (velocity) moves away from
- * the player's current center while already outside the sight ellipse.
- */
-function isMovingAwayFromPlayer(
-  worldPos: WorldPoint,
-  velocity: WorldPoint,
-  playerWorld: WorldPoint
-): boolean {
-  const rx = worldPos.x - playerWorld.x;
-  const ry = worldPos.y - playerWorld.y;
-  return rx * velocity.x + ry * velocity.y > 0;
-}
-
 export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
@@ -284,65 +267,17 @@ export interface ProjectileStepOptions {
   readonly clipMarginFactor?: number;
 }
 
-
-/**
- * Computes the normalized rotated-isometric ellipse metric (d^2) for a point
- * relative to `center`, aligned with the 2:1 isometric axes:
- *   u = (dx - dy) * 0.5   (screen-X axis)
- *   v = (dx + dy) * 0.5   (screen-Y axis)
- * In 2:1 isometry, a circular sight radius R in world space renders as an
- * axis-aligned screen ellipse with aspect ratio (tileWidth / tileHeight) = 2:1.
- */
-function isoEllipseNormSq(
+function isOutsideAxisClipEllipse(
   point: WorldPoint,
-  center: WorldPoint,
-  radiusTiles: number,
-  arenaConfig: ArenaConfig
-): number {
-  const safeR = Math.max(1e-6, radiusTiles);
-  const ratio = Math.max(1, arenaConfig.tileWidth / Math.max(1, arenaConfig.tileHeight));
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  // Screen-space projected offsets (in half-tile units)
-  const sx = (dx - dy) / ratio;
-  const sy = dx + dy;
-  // Scale so that (dx=R, dy=0) and (dx=0, dy=R) match the sight radius
-  const denom = safeR * safeR;
-  return (sx * sx + sy * sy) / denom;
-}
-
-/**
- * Exact bisection exit parameter t in [0, 1] along segment [start, end]
- * for the rotated 2:1 isometric FoW ellipse centered at `center`.
- */
-function computeIsoEllipseExitT(
-  start: WorldPoint,
-  end: WorldPoint,
-  center: WorldPoint,
-  radiusTiles: number,
-  arenaConfig: ArenaConfig
-): number | null {
-  const sNorm = isoEllipseNormSq(start, center, radiusTiles, arenaConfig);
-  const eNorm = isoEllipseNormSq(end, center, radiusTiles, arenaConfig);
-  if (sNorm >= 1) {
-    return 0;
-  }
-  if (eNorm < 1) {
-    return null;
-  }
-  let lo = 0;
-  let hi = 1;
-  for (let iter = 0; iter < 16; iter++) {
-    const mid = 0.5 * (lo + hi);
-    const mx = start.x + (end.x - start.x) * mid;
-    const my = start.y + (end.y - start.y) * mid;
-    if (isoEllipseNormSq({ x: mx, y: my }, center, radiusTiles, arenaConfig) >= 1) {
-      hi = mid;
-    } else {
-      lo = mid;
-    }
-  }
-  return hi;
+  playerWorld: WorldPoint,
+  baseRadii: IsoEllipseRadii,
+  clipMarginFactor: number
+): boolean {
+  const rx = Math.max(1e-6, baseRadii.rx * clipMarginFactor);
+  const ry = Math.max(1e-6, baseRadii.ry * clipMarginFactor);
+  const dx = point.x - playerWorld.x;
+  const dy = point.y - playerWorld.y;
+  return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) >= 1;
 }
 
 export function stepProjectiles(
@@ -367,32 +302,6 @@ export function stepProjectiles(
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
       : undefined;
-  const fogRadiusTiles =
-    typeof options?.fogRadiusTiles === 'number' && options.fogRadiusTiles > 0
-      ? options.fogRadiusTiles
-      : undefined;
-  const baseEllipse: IsoEllipseRadii | undefined =
-    options?.isoEllipseRadiusTiles ??
-    (circleRadiusTiles !== undefined
-      ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
-      : undefined);
-
-  const expectedScaledRx =
-    circleRadiusTiles !== undefined
-      ? computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
-      : undefined;
-  const isAlreadyScaled =
-    baseEllipse !== undefined &&
-    expectedScaledRx !== undefined &&
-    Math.abs(baseEllipse.rx - expectedScaledRx) < 1e-4;
-
-  const effectiveClipEllipse: IsoEllipseRadii | undefined = baseEllipse
-    ? isAlreadyScaled
-      ? baseEllipse
-      : scaleIsoEllipseRadii(baseEllipse, clipMarginFactor)
-    : undefined;
-  const effectiveCircleRadius =
-    circleRadiusTiles !== undefined ? circleRadiusTiles * clipMarginFactor : undefined;
 
   let activeAfterStep = 0;
   const items = pool.getAllItems();
@@ -473,16 +382,6 @@ export function stepProjectiles(
           clipMarginFactor
         );
 
-        // Immediate recycle when already outside the FoW ellipse and moving away
-        if (
-          !isInsideIsoSightEllipse(p.worldPos, sightSpec) &&
-          isMovingAwayFromEllipseCenter(p.worldPos, p.velocity, playerWorld)
-        ) {
-          pool.release(p);
-          continue;
-        }
-
-        // Swept segment-vs-ellipse intersection check
         const exitT = computeIsoSightEllipseExitT(p.prevWorldPos, clampedEnd, sightSpec);
         if (exitT !== null) {
           p.worldPos.x = p.prevWorldPos.x + clampedDx * exitT;
@@ -493,30 +392,40 @@ export function stepProjectiles(
           pool.release(p);
           continue;
         }
-      }
 
-      p.worldPos.x = clampedEnd.x;
-      p.worldPos.y = clampedEnd.y;
-      p.traveledDistanceTiles += clampedDist;
+        p.worldPos.x = clampedEnd.x;
+        p.worldPos.y = clampedEnd.y;
+        p.traveledDistanceTiles += clampedDist;
+
+        if (!isInsideIsoSightEllipse(p.worldPos, sightSpec)) {
+          pool.release(p);
+          continue;
+        }
+
+        if (options?.isoEllipseRadiusTiles) {
+          const isPreScaled =
+            circleRadiusTiles !== undefined &&
+            Math.abs(
+              options.isoEllipseRadiusTiles.rx -
+                computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
+            ) < 1e-4;
+          const factor = isPreScaled ? 1 : clipMarginFactor;
+          if (isOutsideAxisClipEllipse(p.worldPos, playerWorld, options.isoEllipseRadiusTiles, factor)) {
+            pool.release(p);
+            continue;
+          }
+        }
+      } else {
+        p.worldPos.x = clampedEnd.x;
+        p.worldPos.y = clampedEnd.y;
+        p.traveledDistanceTiles += clampedDist;
+      }
 
       if (hitRangeLimit) {
         p.groundHitbox.cx = p.worldPos.x;
         p.groundHitbox.cy = p.worldPos.y;
         pool.release(p);
         continue;
-      }
-
-      if (playerWorld) {
-        const sightSpec = createIsoSightEllipseSpec(
-          playerWorld,
-          circleRadiusTiles ?? p.maxRangeTiles,
-          arenaConfig,
-          clipMarginFactor
-        );
-        if (!isInsideIsoSightEllipse(p.worldPos, sightSpec)) {
-          pool.release(p);
-          continue;
-        }
       }
     }
 

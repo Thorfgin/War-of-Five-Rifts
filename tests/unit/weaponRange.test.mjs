@@ -41,10 +41,10 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin
   const state = createPrimaryWeaponState(cfg);
   stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
 
-  // At 0.5s -> distance 10.0 is inside 1.045 * 10 = 10.45
+  // At 0.25s -> dx = 5 is inside the rotated 2:1 FoW ellipse (normSq < 1)
   const stillActive = stepProjectiles(
     state.pool,
-    0.5,
+    0.25,
     DEFAULT_ARENA_CONFIG,
     { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
     {
@@ -56,10 +56,10 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin
   );
   assert.equal(stillActive, 1);
 
-  // Advance another 0.25s -> total 15.0 > 10.45 -> recycled
+  // Advance another 0.5s -> exits rotated 2:1 FoW ellipse -> recycled
   const active = stepProjectiles(
     state.pool,
-    0.25,
+    0.5,
     DEFAULT_ARENA_CONFIG,
     { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
     {

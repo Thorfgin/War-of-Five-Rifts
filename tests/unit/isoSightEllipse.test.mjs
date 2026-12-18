@@ -26,16 +26,18 @@ test('ATC-06B-ISO-INTERSECT-01: swept intersection clips exits and recycles outs
     ...DEFAULT_WEAPON_CONFIG,
     rangeMode: 'circle_clip',
     fireCooldownSeconds: 0.02,
-    projectileSpeedWorldPerSec: 40
+    projectileSpeedWorldPerSec: 60
   };
   const state = createPrimaryWeaponState(weaponCfg);
   stepPrimaryWeapon(state, center, { x: 90, y: 90 }, true, 0.02, weaponCfg, DEFAULT_MOVEMENT_CONFIG, 15);
-  stepProjectiles(state.pool, 0.5, DEFAULT_ARENA_CONFIG, DEFAULT_MOVEMENT_CONFIG, {
-    rangeMode: 'circle_clip',
-    playerWorld: { x: 64, y: 70 }, // moved S
-    circleRadiusTiles: 15,
-    clipMarginFactor: 1.045
-  });
+  for (let i = 0; i < 6; i++) {
+    stepProjectiles(state.pool, 0.05, DEFAULT_ARENA_CONFIG, DEFAULT_MOVEMENT_CONFIG, {
+      rangeMode: 'circle_clip',
+      playerWorld: { x: 64, y: 74 },
+      circleRadiusTiles: 15,
+      clipMarginFactor: 1.045
+    });
+  }
 
   for (const p of state.pool.getAllItems()) {
     assert.equal(p.active, false, 'projectile crossing ellipse should be recycled');

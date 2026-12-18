@@ -63,3 +63,35 @@ test('ATC-07-03: drawProjectileWithGlow skips invisible entities and draws glow 
   assert.ok(calls.some((c) => c[0] === 'fillPoints'));
   assert.ok(calls.some((c) => c[0] === 'strokePoints'));
 });
+
+test('ATC-07-04: ProjectileRenderer works with minimal GraphicsLike mock without fillCircle/strokeCircle', async () => {
+  const { createArenaConfig } = await import('../../.test-build/src/config/arenaConfig.js');
+  const { createWeaponConfig } = await import('../../.test-build/src/config/weaponConfig.js');
+  const { ProjectileRenderer } = await import('../../.test-build/src/render/ProjectileRenderer.js');
+
+  const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
+  const weaponCfg = createWeaponConfig({ projectileLifetimeSeconds: 0.4 });
+  const calls = [];
+  const minimalGraphics = {
+    clear() { calls.push('clear'); },
+    lineStyle(width, color, alpha) { calls.push(['lineStyle', width, color, alpha]); },
+    fillStyle(color, alpha) { calls.push(['fillStyle', color, alpha]); },
+    fillPoints(points, close) { calls.push(['fillPoints', points.length, close]); },
+    strokePoints(points, close) { calls.push(['strokePoints', points.length, close]); },
+    setDepth(depth) { calls.push(['setDepth', depth]); }
+  };
+
+  const renderer = new ProjectileRenderer(minimalGraphics, arenaCfg, weaponCfg);
+  renderer.render([
+    {
+      active: true,
+      worldPos: { x: 24, y: 16 },
+      remainingLifeSeconds: 0.35,
+      maxLifetimeSeconds: 0.4
+    }
+  ]);
+
+  assert.ok(calls.includes('clear'));
+  assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'fillPoints'));
+  assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'strokePoints'));
+});

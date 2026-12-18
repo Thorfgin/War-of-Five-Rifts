@@ -56,7 +56,9 @@ export function filterEntitiesForFogVisibility<T extends FogFilterableEntity>(
     }
     const gx = Math.floor(pos.x);
     const gy = Math.floor(pos.y);
-    if (isWithinCircularSight(gx, gy, focusWorld, sightRadiusTiles, 0)) {
+    // Keep a 2.5-tile outer margin so EnemyRenderer can smoothly fade edge entities
+    // instead of hard-popping them at the ellipse boundary.
+    if (isWithinCircularSight(gx, gy, focusWorld, sightRadiusTiles, 2.5)) {
       result.push(entity);
     }
   }

@@ -37,6 +37,7 @@ export class ProjectileState implements Poolable {
   public prevWorldPos: WorldPoint = { x: 0, y: 0 };
   public velocity: WorldPoint = { x: 0, y: 0 };
   public remainingLifeSeconds = 0;
+  public maxLifetimeSeconds = DEFAULT_WEAPON_CONFIG.projectileLifetimeSeconds;
   public maxRangeTiles = DEFAULT_WEAPON_CONFIG.baseRangeTiles;
   public traveledDistanceTiles = 0;
   public groundHitbox: GroundHitbox = {
@@ -57,6 +58,7 @@ export class ProjectileState implements Poolable {
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.remainingLifeSeconds = 0;
+    this.maxLifetimeSeconds = DEFAULT_WEAPON_CONFIG.projectileLifetimeSeconds;
     this.maxRangeTiles = DEFAULT_WEAPON_CONFIG.baseRangeTiles;
     this.traveledDistanceTiles = 0;
     this.groundHitbox.cx = 0;
@@ -160,6 +162,7 @@ export function stepPrimaryWeapon(
   slot.velocity.x = weapon.aimDirection.x * weaponConfig.projectileSpeedWorldPerSec;
   slot.velocity.y = weapon.aimDirection.y * weaponConfig.projectileSpeedWorldPerSec;
   slot.remainingLifeSeconds = weaponConfig.projectileLifetimeSeconds;
+  slot.maxLifetimeSeconds = weaponConfig.projectileLifetimeSeconds;
   slot.maxRangeTiles = effectiveRangeTiles;
   slot.traveledDistanceTiles = 0;
   slot.groundHitbox.cx = slot.worldPos.x;
@@ -312,8 +315,10 @@ export function stepProjectiles(
       continue;
     }
 
+    const LIFE_EPSILON_SECONDS = 1e-9;
     p.remainingLifeSeconds -= clampedDt;
-    if (p.remainingLifeSeconds <= 0) {
+    if (p.remainingLifeSeconds <= LIFE_EPSILON_SECONDS) {
+      p.remainingLifeSeconds = 0;
       pool.release(p);
       continue;
     }

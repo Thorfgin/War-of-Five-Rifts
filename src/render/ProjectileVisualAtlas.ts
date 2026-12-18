@@ -19,8 +19,8 @@ export interface ProjectileGraphicsTarget {
   clear?(): void;
   fillStyle(color: number, alpha?: number): void;
   lineStyle(width: number, color: number, alpha?: number): void;
-  fillCircle(x: number, y: number, radius: number): void;
-  strokeCircle(x: number, y: number, radius: number): void;
+  fillCircle?(x: number, y: number, radius: number): void;
+  strokeCircle?(x: number, y: number, radius: number): void;
   fillPoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
   strokePoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
 }
@@ -67,7 +67,8 @@ export function drawProjectileWithGlow(
   kind: ProjectileFactionKind,
   fogAlpha = 1,
   lifeAlpha = 1,
-  config: ProjectileVisualConfig = DEFAULT_PROJECTILE_VISUAL_CONFIG
+  config: ProjectileVisualConfig = DEFAULT_PROJECTILE_VISUAL_CONFIG,
+  radiusScale = 1
 ): void {
   const combinedAlpha = Math.max(0, Math.min(1, fogAlpha * lifeAlpha));
   if (combinedAlpha <= 0.02) {
@@ -76,45 +77,48 @@ export function drawProjectileWithGlow(
 
   const descriptor = getProjectileFrameDescriptor(kind, config);
   const p = descriptor.palette;
+  const safeScale = Number.isFinite(radiusScale) && radiusScale > 0 ? radiusScale : 1;
+  const glowR = p.glowRadiusPx * safeScale;
+  const r = p.coreRadiusPx * safeScale;
   const snapX = config.pixelArt ? Math.round(screenX) : screenX;
   const snapY = config.pixelArt ? Math.round(screenY) : screenY;
 
   // Outer pixel-art glow halo
   graphics.fillStyle(p.glowColor, p.glowAlpha * combinedAlpha);
-  graphics.fillCircle(snapX, snapY, p.glowRadiusPx);
-
-  // High-contrast diamond/core sprite marker
-  const r = p.coreRadiusPx;
-  if (typeof graphics.fillPoints === 'function') {
-    graphics.fillStyle(p.coreColor, p.coreAlpha * combinedAlpha);
+  if (typeof graphics.fillCircle === 'function') {
+    graphics.fillCircle(snapX, snapY, glowR);
+  } else if (typeof graphics.fillPoints === 'function') {
     graphics.fillPoints(
       [
-        { x: snapX, y: snapY - r * 1.2 },
-        { x: snapX + r * 1.2, y: snapY },
-        { x: snapX, y: snapY + r * 1.2 },
-        { x: snapX - r * 1.2, y: snapY }
+        { x: snapX, y: snapY - glowR },
+        { x: snapX + glowR, y: snapY },
+        { x: snapX, y: snapY + glowR },
+        { x: snapX - glowR, y: snapY }
       ],
       true
     );
-  } else {
-    graphics.fillStyle(p.coreColor, p.coreAlpha * combinedAlpha);
+  }
+
+  const diamond = [
+    { x: snapX, y: snapY - r * 1.2 },
+    { x: snapX + r * 1.2, y: snapY },
+    { x: snapX, y: snapY + r * 1.2 },
+    { x: snapX - r * 1.2, y: snapY }
+  ];
+
+  // High-contrast diamond/core sprite marker
+  graphics.fillStyle(p.coreColor, p.coreAlpha * combinedAlpha);
+  if (typeof graphics.fillPoints === 'function') {
+    graphics.fillPoints(diamond, true);
+  } else if (typeof graphics.fillCircle === 'function') {
     graphics.fillCircle(snapX, snapY, r);
   }
 
   // Faction-distinct outline for immediate own-vs-enemy readability
+  graphics.lineStyle(1.25, p.outlineColor, p.outlineAlpha * combinedAlpha);
   if (typeof graphics.strokePoints === 'function') {
-    graphics.lineStyle(1.25, p.outlineColor, p.outlineAlpha * combinedAlpha);
-    graphics.strokePoints(
-      [
-        { x: snapX, y: snapY - r * 1.2 },
-        { x: snapX + r * 1.2, y: snapY },
-        { x: snapX, y: snapY + r * 1.2 },
-        { x: snapX - r * 1.2, y: snapY }
-      ],
-      true
-    );
-  } else {
-    graphics.lineStyle(1.25, p.outlineColor, p.outlineAlpha * combinedAlpha);
+    graphics.strokePoints(diamond, true);
+  } else if (typeof graphics.strokeCircle === 'function') {
     graphics.strokeCircle(snapX, snapY, r);
   }
 }

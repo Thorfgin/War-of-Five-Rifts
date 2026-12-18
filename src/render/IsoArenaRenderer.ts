@@ -9,6 +9,8 @@ export interface GraphicsLike {
   fillStyle(color: number, alpha?: number): void;
   fillPoints(points: Array<{ x: number; y: number }>, close?: boolean): void;
   strokePoints(points: Array<{ x: number; y: number }>, close?: boolean): void;
+  fillCircle?(x: number, y: number, radius: number): void;
+  strokeCircle?(x: number, y: number, radius: number): void;
   strokeEllipse?(x: number, y: number, width: number, height: number): void;
   fillEllipse?(x: number, y: number, width: number, height: number): void;
   setDepth?(depth: number): void;

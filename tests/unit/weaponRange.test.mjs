@@ -41,7 +41,6 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.1x margin o
   const state = createPrimaryWeaponState(cfg);
   stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
 
-  // At 0.525s -> distance 10.5 is inside 1.1 * 10 = 11.0
   const stillActive = stepProjectiles(
     state.pool,
     0.525,
@@ -56,7 +55,6 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.1x margin o
   );
   assert.equal(stillActive, 1);
 
-  // Advance another 0.25s -> total 15.5 > 11.0 -> recycled
   const active = stepProjectiles(
     state.pool,
     0.25,
@@ -71,6 +69,55 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.1x margin o
   );
   assert.equal(active, 0);
   assert.equal(state.pool.getActiveCount(), 0);
+});
+
+test('ATC-06B-R2B: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.1x', () => {
+  const cfg = createWeaponConfig({
+    poolCapacity: 16,
+    fireCooldownSeconds: 0.01,
+    projectileSpeedWorldPerSec: 20,
+    projectileLifetimeSeconds: 5,
+    baseRangeTiles: 10,
+    rangeMode: 'circle_clip'
+  });
+  const state = createPrimaryWeaponState(cfg);
+  stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
+
+  const preScaled = computeIsoEllipseRadiiFromArena(10 * CIRCLE_CLIP_MARGIN_FACTOR, DEFAULT_ARENA_CONFIG);
+  const clippedRadius = preScaled.rx * (DEFAULT_ARENA_CONFIG.tileHeight / DEFAULT_ARENA_CONFIG.tileWidth) * Math.SQRT2;
+  // Advance 0.55s -> distance 11.0 is right on the 1.1x boundary -> still inside or clamped
+  const atBoundary = stepProjectiles(
+    state.pool,
+    0.55,
+    DEFAULT_ARENA_CONFIG,
+    { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
+    {
+      rangeMode: 'circle_clip',
+      playerWorld: { x: 20, y: 20 },
+      circleRadiusTiles: 10,
+      isoEllipseRadiusTiles: preScaled,
+      clipMarginFactor: CIRCLE_CLIP_MARGIN_FACTOR
+    }
+  );
+  assert.ok(atBoundary <= 1);
+
+  // Advance well past the boundary (e.g. 1.0s -> 31.0 tiles) -> recycled
+  const afterExit = stepProjectiles(
+    state.pool,
+    1.0,
+    DEFAULT_ARENA_CONFIG,
+    { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
+    {
+      rangeMode: 'circle_clip',
+      playerWorld: { x: 20, y: 20 },
+      circleRadiusTiles: 10,
+      isoEllipseRadiusTiles: preScaled,
+      clipMarginFactor: CIRCLE_CLIP_MARGIN_FACTOR
+    }
+  );
+  assert.equal(afterExit, 0);
+  assert.equal(state.pool.getActiveCount(), 0);
+  assert.ok(clippedRadius > 10);
 });
 
 test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling', () => {

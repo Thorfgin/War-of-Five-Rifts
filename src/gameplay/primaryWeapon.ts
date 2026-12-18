@@ -297,8 +297,21 @@ export function stepProjectiles(
     (circleRadiusTiles !== undefined
       ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
       : undefined);
+
+  // IMPORTANT: Do NOT double-scale if the caller already passed a pre-scaled ellipse
+  // that matches `circleRadiusTiles * clipMarginFactor`.
+  const isAlreadyScaled =
+    baseEllipse !== undefined &&
+    circleRadiusTiles !== undefined &&
+    Math.abs(
+      baseEllipse.rx -
+        computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
+    ) < 1e-4;
+
   const effectiveClipEllipse: IsoEllipseRadii | undefined = baseEllipse
-    ? scaleIsoEllipseRadii(baseEllipse, clipMarginFactor)
+    ? isAlreadyScaled
+      ? baseEllipse
+      : scaleIsoEllipseRadii(baseEllipse, clipMarginFactor)
     : undefined;
   const effectiveCircleRadius =
     circleRadiusTiles !== undefined ? circleRadiusTiles * clipMarginFactor : undefined;
@@ -383,7 +396,8 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
 
-      // Hard post-step guard in case player moved rapidly onto the projectile
+      // Hard post-step guard: use the same effective ellipse as hitT, and also
+      // guard against stale/inconsistent originWorld jumps.
       if (
         playerWorld &&
         effectiveClipEllipse &&

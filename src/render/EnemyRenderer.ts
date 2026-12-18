@@ -99,17 +99,33 @@ export function resolveEnemyArchetype(enemy: EnemyRenderItem): string {
   return String(enemy.archetype ?? enemy.kind ?? enemy.type ?? 'runner').toLowerCase();
 }
 
+function lerpColorRgb(colorA: number, colorB: number, t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  const rA = (colorA >> 16) & 0xff;
+  const gA = (colorA >> 8) & 0xff;
+  const bA = colorA & 0xff;
+  const rB = (colorB >> 16) & 0xff;
+  const gB = (colorB >> 8) & 0xff;
+  const bB = colorB & 0xff;
+  const r = Math.round(rA + (rB - rA) * clamped);
+  const g = Math.round(gA + (gB - gA) * clamped);
+  const b = Math.round(bA + (bB - bA) * clamped);
+  return (r << 16) | (g << 8) | b;
+}
+
 export function computeFogEntityAlpha(
   pos: WorldPoint,
   fogContext?: FogRenderContext,
-  fadeBandTiles = 1.5
+  fadeBandTiles = 2.5
 ): number {
   if (!fogContext || typeof fogContext.sightRadiusTiles !== 'number') {
     return 1;
   }
   const dx = pos.x - fogContext.focusWorld.x;
   const dy = pos.y - fogContext.focusWorld.y;
-  const dist = Math.hypot(dx, dy);
+  // Use isometric-aware distance when circular mode is not forced so enemies match the FoW ellipse
+  const isoWeight = fogContext.circular === true ? 1 : 0.72;
+  const dist = Math.hypot(dx, dy * isoWeight);
   const inner = Math.max(0, fogContext.sightRadiusTiles);
   const band = Math.max(0.5, fadeBandTiles);
   const outer = inner + band;
@@ -175,72 +191,60 @@ export class EnemyRenderer {
       const rx = Math.max(8, rTiles * halfW * 0.9);
       const ry = Math.max(4, rTiles * halfH * 0.9);
 
-      const baseColor = isRunner ? 0xa855f7 : 0xef4444;
-      const accentColor = isRunner ? 0xc084fc : 0xf97316;
-      const fillColor = isFlashing ? 0xffffff : baseColor;
+      const fogFactor = 1 - alpha;
+      const rawBaseColor = isRunner ? 0xa855f7 : 0xef4444;
+      const rawAccentColor = isRunner ? 0xc084fc : 0xf97316;
+      const rawFillColor = isFlashing ? 0xffffff : rawBaseColor;
+      const rawOutlineColor = isFlashing ? 0xffffff : 0xf8fafc;
+
+      const baseColor = lerpColorRgb(rawBaseColor, 0x050811, fogFactor * 0.85);
+      const accentColor = lerpColorRgb(rawAccentColor, 0x050811, fogFactor * 0.85);
+      const fillColor = lerpColorRgb(rawFillColor, 0x050811, fogFactor * 0.85);
+      const outlineColor = lerpColorRgb(rawOutlineColor, 0x050811, fogFactor * 0.85);
+
+      const groundDiamond = [
+        { x: screen.x, y: screen.y - ry },
+        { x: screen.x + rx, y: screen.y },
+        { x: screen.x, y: screen.y + ry },
+        { x: screen.x - rx, y: screen.y }
+      ];
 
       if (typeof this.graphics.fillPoints === 'function') {
-        this.graphics.fillStyle(baseColor, 0.25 * alpha);
-        this.graphics.fillPoints(
-          [
-            { x: screen.x, y: screen.y - ry },
-            { x: screen.x + rx, y: screen.y },
-            { x: screen.x, y: screen.y + ry },
-            { x: screen.x - rx, y: screen.y }
-          ],
-          true
-        );
+        this.graphics.fillStyle(baseColor, 0.25 * Math.max(0.35, alpha));
+        this.graphics.fillPoints(groundDiamond, true);
       }
 
       if (typeof this.graphics.strokePoints === 'function') {
-        this.graphics.lineStyle(1.5, accentColor, 0.95 * alpha);
-        this.graphics.strokePoints(
-          [
-            { x: screen.x, y: screen.y - ry },
-            { x: screen.x + rx, y: screen.y },
-            { x: screen.x, y: screen.y + ry },
-            { x: screen.x - rx, y: screen.y }
-          ],
-          true
-        );
+        this.graphics.lineStyle(1.5, accentColor, 0.95 * Math.max(0.35, alpha));
+        this.graphics.strokePoints(groundDiamond, true);
       }
 
       const markerHalfW = 5.5;
       const markerHalfH = 7;
       const markerY = screen.y - 7;
+      const markerDiamond = [
+        { x: screen.x, y: markerY - markerHalfH },
+        { x: screen.x + markerHalfW, y: markerY },
+        { x: screen.x, y: markerY + markerHalfH },
+        { x: screen.x - markerHalfW, y: markerY }
+      ];
 
       if (typeof this.graphics.fillPoints === 'function') {
-        this.graphics.fillStyle(fillColor, alpha);
-        this.graphics.fillPoints(
-          [
-            { x: screen.x, y: markerY - markerHalfH },
-            { x: screen.x + markerHalfW, y: markerY },
-            { x: screen.x, y: markerY + markerHalfH },
-            { x: screen.x - markerHalfW, y: markerY }
-          ],
-          true
-        );
+        this.graphics.fillStyle(fillColor, Math.max(0.4, alpha));
+        this.graphics.fillPoints(markerDiamond, true);
       } else {
-        this.graphics.fillStyle(fillColor, alpha);
+        this.graphics.fillStyle(fillColor, Math.max(0.4, alpha));
         this.graphics.fillCircle(screen.x, markerY, 5);
       }
 
       if (typeof this.graphics.strokePoints === 'function') {
-        this.graphics.lineStyle(1.2, isFlashing ? 0xffffff : 0xf8fafc, 0.9 * alpha);
-        this.graphics.strokePoints(
-          [
-            { x: screen.x, y: markerY - markerHalfH },
-            { x: screen.x + markerHalfW, y: markerY },
-            { x: screen.x, y: markerY + markerHalfH },
-            { x: screen.x - markerHalfW, y: markerY }
-          ],
-          true
-        );
+        this.graphics.lineStyle(1.2, outlineColor, 0.9 * Math.max(0.4, alpha));
+        this.graphics.strokePoints(markerDiamond, true);
       }
 
-      // Darken enemy smoothly into the Fog of War overlay instead of blinking
-      if (alpha < 1 && typeof this.graphics.fillPoints === 'function') {
-        const fogDarkness = Math.max(0, Math.min(0.85, 1 - alpha));
+      // Darken both ground marker and sprite smoothly into the Fog of War overlay
+      if (fogFactor > 0 && typeof this.graphics.fillPoints === 'function') {
+        const fogDarkness = Math.max(0, Math.min(0.94, fogFactor * 0.94));
         this.graphics.fillStyle(0x050811, fogDarkness);
         this.graphics.fillPoints(
           [
@@ -251,6 +255,7 @@ export class EnemyRenderer {
           ],
           true
         );
+        this.graphics.fillPoints(groundDiamond, true);
       }
 
       if (

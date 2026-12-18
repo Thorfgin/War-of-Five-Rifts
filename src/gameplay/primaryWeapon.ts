@@ -10,6 +10,8 @@ import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
 import { isWithinArenaBounds, worldToScreen } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
 
+export const CIRCLE_CLIP_MARGIN_FACTOR = 1.1;
+
 export interface IsoEllipseRadii {
   readonly rx: number;
   readonly ry: number;
@@ -238,21 +240,18 @@ export function computeEllipseExitHitT(
   return Math.max(0, Math.min(1, t));
 }
 
-/**
- * Screen-space ellipse exit test matching the rendered blue sight/range circle.
- * Uses worldToScreen() with 2:1 aspect (screenRx = circleRadiusTiles * tileWidth * 0.5,
- * screenRy = circleRadiusTiles * tileHeight * 0.5).
- */
 export function isOutsideScreenRangeEllipse(
   projectileWorld: WorldPoint,
   playerWorld: WorldPoint,
   circleRadiusTiles: number,
-  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
+  marginFactor = 1
 ): boolean {
   const pScreen = worldToScreen(projectileWorld, arenaConfig);
   const cScreen = worldToScreen(playerWorld, arenaConfig);
-  const rx = Math.max(1, circleRadiusTiles * arenaConfig.tileWidth * 0.5);
-  const ry = Math.max(1, circleRadiusTiles * arenaConfig.tileHeight * 0.5);
+  const safeMargin = Math.max(0.1, marginFactor);
+  const rx = Math.max(1, circleRadiusTiles * arenaConfig.tileWidth * 0.5 * safeMargin);
+  const ry = Math.max(1, circleRadiusTiles * arenaConfig.tileHeight * 0.5 * safeMargin);
   const nx = (pScreen.x - cScreen.x) / rx;
   const ny = (pScreen.y - cScreen.y) / ry;
   return nx * nx + ny * ny >= 1;
@@ -265,6 +264,7 @@ export interface ProjectileStepOptions {
   readonly fogRadiusTiles?: number;
   readonly rangeMode?: RangeMode;
   readonly isoAspectRatio?: number;
+  readonly clipMarginFactor?: number;
 }
 
 export function stepProjectiles(
@@ -289,6 +289,7 @@ export function stepProjectiles(
     typeof options?.fogRadiusTiles === 'number' && options.fogRadiusTiles > 0
       ? options.fogRadiusTiles
       : undefined;
+  const clipMargin = options?.clipMarginFactor ?? CIRCLE_CLIP_MARGIN_FACTOR;
   const ellipse: IsoEllipseRadii | undefined =
     options?.isoEllipseRadiusTiles ??
     (circleRadiusTiles !== undefined
@@ -343,14 +344,14 @@ export function stepProjectiles(
       p.traveledDistanceTiles += stepDist;
     } else {
       if (playerWorld && fogRadiusTiles !== undefined) {
-        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, fogRadiusTiles, arenaConfig)) {
+        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, fogRadiusTiles, arenaConfig, clipMargin)) {
           pool.release(p);
           continue;
         }
       }
 
       if (playerWorld && circleRadiusTiles !== undefined) {
-        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, circleRadiusTiles, arenaConfig)) {
+        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, circleRadiusTiles, arenaConfig, clipMargin)) {
           pool.release(p);
           continue;
         }

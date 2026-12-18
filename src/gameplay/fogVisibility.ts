@@ -27,7 +27,7 @@ export function evaluateEntityFogVisibility(
 ): EntityVisibilityResult {
   const dx = entityPos.x - focusWorld.x;
   const dy = entityPos.y - focusWorld.y;
-  const radius = Math.max(0.5, config.sightRadiusTiles);
+  const radius = Math.max(18, config.sightRadiusTiles);
   const inSight = circular
     ? Math.hypot(dx, dy) <= radius
     : Math.abs(dx) <= radius && Math.abs(dy) <= radius;
@@ -48,8 +48,6 @@ export function evaluateEntityFogVisibility(
     };
   }
 
-  // Entities outside active sight radius must be hidden so enemies/projectiles
-  // never appear on top of fog-of-war or in unexplored/unseen areas.
   return {
     fogState: wasExplored ? 'explored' : 'unexplored',
     visible: false,

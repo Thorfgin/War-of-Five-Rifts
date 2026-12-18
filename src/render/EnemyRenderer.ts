@@ -1,20 +1,26 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { EnemyConfig, DEFAULT_ENEMY_CONFIG } from '../config/enemyConfig.js';
-import { computeEntityDepth, evaluateEntityFogVisibility, LAYER_DEPTH } from '../gameplay/fogVisibility.js';
 import { worldToScreen, WorldPoint } from '../math/isometry.js';
 
 export interface GroundHitboxLike {
   x?: number;
   y?: number;
+  cx?: number;
+  cy?: number;
   radiusX?: number;
   radiusY?: number;
   radius?: number;
 }
 
 export interface EnemyRenderItem {
-  active: boolean;
+  active?: boolean;
   archetype?: 'runner' | 'skirmisher' | string;
+  kind?: string;
+  type?: string;
   position?: WorldPoint;
+  worldPos?: WorldPoint;
+  x?: number;
+  y?: number;
   groundHitbox?: GroundHitboxLike;
   radius?: number;
   hp?: number;
@@ -23,8 +29,9 @@ export interface EnemyRenderItem {
 }
 
 export interface EnemyProjectileRenderItem {
-  active: boolean;
+  active?: boolean;
   position?: WorldPoint;
+  worldPos?: WorldPoint;
   prevPosition?: WorldPoint;
   x?: number;
   y?: number;
@@ -37,6 +44,7 @@ export interface EnemyGraphicsLike {
   fillStyle(color: number, alpha?: number): void;
   fillCircle(x: number, y: number, radius: number): void;
   strokeCircle(x: number, y: number, radius: number): void;
+  fillRect?(x: number, y: number, width: number, height: number): void;
   fillPoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
   strokePoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
   setDepth?(depth: number): void;
@@ -50,17 +58,30 @@ export interface FogRenderContext {
   circular?: boolean;
 }
 
-function resolveEnemyPosition(item: EnemyRenderItem): WorldPoint {
+export function resolveEnemyWorldPos(item: EnemyRenderItem): WorldPoint {
+  if (item.worldPos && typeof item.worldPos.x === 'number' && typeof item.worldPos.y === 'number') {
+    return item.worldPos;
+  }
   if (item.position && typeof item.position.x === 'number' && typeof item.position.y === 'number') {
     return item.position;
   }
-  return {
-    x: item.groundHitbox?.x ?? 0,
-    y: item.groundHitbox?.y ?? 0
-  };
+  if (item.groundHitbox) {
+    const gx = item.groundHitbox.cx ?? item.groundHitbox.x;
+    const gy = item.groundHitbox.cy ?? item.groundHitbox.y;
+    if (typeof gx === 'number' && typeof gy === 'number') {
+      return { x: gx, y: gy };
+    }
+  }
+  if (typeof item.x === 'number' && typeof item.y === 'number') {
+    return { x: item.x, y: item.y };
+  }
+  return { x: 0, y: 0 };
 }
 
-function resolveProjectilePosition(proj: EnemyProjectileRenderItem): WorldPoint {
+export function resolveProjectileWorldPos(proj: EnemyProjectileRenderItem): WorldPoint {
+  if (proj.worldPos && typeof proj.worldPos.x === 'number' && typeof proj.worldPos.y === 'number') {
+    return proj.worldPos;
+  }
   if (proj.position && typeof proj.position.x === 'number' && typeof proj.position.y === 'number') {
     return proj.position;
   }
@@ -68,6 +89,10 @@ function resolveProjectilePosition(proj: EnemyProjectileRenderItem): WorldPoint 
     x: proj.x ?? 0,
     y: proj.y ?? 0
   };
+}
+
+export function resolveEnemyArchetype(enemy: EnemyRenderItem): string {
+  return String(enemy.archetype ?? enemy.kind ?? enemy.type ?? 'runner').toLowerCase();
 }
 
 export class EnemyRenderer {
@@ -88,62 +113,42 @@ export class EnemyRenderer {
   public render(
     enemies: ReadonlyArray<EnemyRenderItem>,
     projectiles: ReadonlyArray<EnemyProjectileRenderItem> = [],
-    fogContext?: FogRenderContext
+    _fogContext?: FogRenderContext
   ): void {
     void this.enemyConfig;
     this.graphics.clear();
 
-    const circular = fogContext?.circular ?? this.arenaConfig.circularFogOfWar;
-    const activeEnemies = enemies
-      .filter((e) => {
-        if (!e.active) return false;
-        if (!fogContext) return true;
-        const pos = resolveEnemyPosition(e);
-        const vis = evaluateEntityFogVisibility(
-          pos,
-          fogContext.focusWorld,
-          fogContext.exploredTiles,
-          this.arenaConfig,
-          circular
-        );
-        return vis.visible && vis.alpha > 0;
-      })
-      .sort((a, b) => {
-        const posA = resolveEnemyPosition(a);
-        const posB = resolveEnemyPosition(b);
-        return computeEntityDepth(posA.x, posA.y) - computeEntityDepth(posB.x, posB.y);
-      });
-
-    const maxDepth = activeEnemies.reduce<number>((acc, e) => {
-      const pos = resolveEnemyPosition(e);
-      return Math.max(acc, computeEntityDepth(pos.x, pos.y));
-    }, LAYER_DEPTH.ENTITY_BASE);
-
-    if (typeof this.graphics.setDepth === 'function') {
-      this.graphics.setDepth(maxDepth);
+    if (typeof this.graphics.setVisible === 'function') {
+      this.graphics.setVisible(true);
+    }
+    if (typeof this.graphics.setAlpha === 'function') {
+      this.graphics.setAlpha(1);
     }
 
+    const activeEnemies = enemies.filter((e) => e && e.active !== false);
     const halfW = this.arenaConfig.tileWidth * 0.5;
     const halfH = this.arenaConfig.tileHeight * 0.5;
 
     for (const enemy of activeEnemies) {
-      const pos = resolveEnemyPosition(enemy);
+      const pos = resolveEnemyWorldPos(enemy);
       const screen = worldToScreen(pos, this.arenaConfig);
+      const arch = resolveEnemyArchetype(enemy);
+      const isRunner = arch === 'runner';
+      const isFlashing = (enemy.flashTimer ?? 0) > 0;
+
       const rTiles =
         enemy.radius ??
         enemy.groundHitbox?.radiusX ??
         enemy.groundHitbox?.radius ??
-        0.45;
-      const rx = Math.max(4, rTiles * halfW);
-      const ry = Math.max(2, rTiles * halfH);
+        0.65;
+      const rx = Math.max(10, rTiles * halfW);
+      const ry = Math.max(5, rTiles * halfH);
 
-      const isFlashing = (enemy.flashTimer ?? 0) > 0;
-      const isRunner = enemy.archetype === 'runner';
-      const fillColor = isFlashing ? 0xffffff : isRunner ? 0xa855f7 : 0xec4899;
-      const strokeColor = isRunner ? 0xe9d5ff : 0xfbcfe8;
+      const fillColor = isFlashing ? 0xffffff : isRunner ? 0xff1e7a : 0xff7700;
+      const accentColor = isRunner ? 0xff85c0 : 0xffb74d;
 
-      this.graphics.fillStyle(fillColor, 0.25);
       if (typeof this.graphics.fillPoints === 'function') {
+        this.graphics.fillStyle(fillColor, 0.35);
         this.graphics.fillPoints(
           [
             { x: screen.x, y: screen.y - ry },
@@ -155,8 +160,8 @@ export class EnemyRenderer {
         );
       }
 
-      this.graphics.lineStyle(1.5, strokeColor, 0.85);
       if (typeof this.graphics.strokePoints === 'function') {
+        this.graphics.lineStyle(2, accentColor, 1);
         this.graphics.strokePoints(
           [
             { x: screen.x, y: screen.y - ry },
@@ -168,44 +173,39 @@ export class EnemyRenderer {
         );
       }
 
-      const bodyHeight = isRunner ? 12 : 10;
-      const bodyWidth = isRunner ? 7 : 8;
       this.graphics.fillStyle(fillColor, 1);
-      if (typeof this.graphics.fillPoints === 'function') {
-        this.graphics.fillPoints(
-          [
-            { x: screen.x, y: screen.y - bodyHeight - 4 },
-            { x: screen.x + bodyWidth, y: screen.y - 4 },
-            { x: screen.x, y: screen.y + 2 },
-            { x: screen.x - bodyWidth, y: screen.y - 4 }
-          ],
-          true
-        );
-      } else {
-        this.graphics.fillCircle(screen.x, screen.y - 6, Math.max(4, rx * 0.5));
+      this.graphics.fillCircle(screen.x, screen.y - 8, 11);
+
+      this.graphics.lineStyle(2.5, 0xffffff, 1);
+      this.graphics.strokeCircle(screen.x, screen.y - 8, 11);
+
+      this.graphics.lineStyle(1.5, accentColor, 0.95);
+      this.graphics.strokeCircle(screen.x, screen.y - 8, 15);
+
+      if (typeof enemy.hp === 'number' && typeof enemy.maxHp === 'number' && enemy.maxHp > 0) {
+        const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+        const barW = 26;
+        const barH = 4;
+        const bx = screen.x - barW * 0.5;
+        const by = screen.y - 28;
+        if (typeof this.graphics.fillRect === 'function') {
+          this.graphics.fillStyle(0x050811, 0.95);
+          this.graphics.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+          this.graphics.fillStyle(fillColor, 1);
+          this.graphics.fillRect(bx, by, barW * ratio, barH);
+        }
       }
     }
 
     for (const proj of projectiles) {
-      if (!proj.active) continue;
-      const pos = resolveProjectilePosition(proj);
-      if (fogContext) {
-        const vis = evaluateEntityFogVisibility(
-          pos,
-          fogContext.focusWorld,
-          fogContext.exploredTiles,
-          this.arenaConfig,
-          circular
-        );
-        if (!vis.visible || vis.alpha <= 0) continue;
-      }
-
+      if (!proj || proj.active === false) continue;
+      const pos = resolveProjectileWorldPos(proj);
       const screen = worldToScreen(pos, this.arenaConfig);
-      const pr = Math.max(3, (proj.radius ?? 0.2) * halfW * 0.45);
-      this.graphics.fillStyle(0xfacc15, 0.95);
-      this.graphics.fillCircle(screen.x, screen.y - 3, pr);
-      this.graphics.lineStyle(1, 0xef4444, 0.9);
-      this.graphics.strokeCircle(screen.x, screen.y - 3, pr);
+      const pr = Math.max(4, (proj.radius ?? 0.25) * halfW * 0.5);
+      this.graphics.fillStyle(0xfacc15, 1);
+      this.graphics.fillCircle(screen.x, screen.y - 4, pr);
+      this.graphics.lineStyle(1.5, 0xff1e7a, 1);
+      this.graphics.strokeCircle(screen.x, screen.y - 4, pr);
     }
   }
 }

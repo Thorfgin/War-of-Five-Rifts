@@ -67,3 +67,62 @@ export function createCombatCollisionState(initialHp = 100): CombatCollisionStat
     playerHitsTaken: 0
   };
 }
+
+export interface PlayerDamageFeedback {
+  readonly invulnRemainingSeconds: number;
+  readonly knockbackVelocity: { x: number; y: number };
+  readonly gameOver: boolean;
+}
+
+export function createPlayerDamageFeedback(): PlayerDamageFeedback {
+  return {
+    invulnRemainingSeconds: 0,
+    knockbackVelocity: { x: 0, y: 0 },
+    gameOver: false
+  };
+}
+
+export function stepPlayerDamageFeedback(
+  feedback: PlayerDamageFeedback,
+  playerHp: number,
+  dtSeconds: number,
+  tookHit: boolean,
+  hitDirection: { x: number; y: number } = { x: 0, y: 0 },
+  invulnDurationSeconds = 0.75,
+  knockbackSpeed = 6.0
+): PlayerDamageFeedback {
+  const safeDt = Math.max(0, dtSeconds);
+  if (playerHp <= 0) {
+    return {
+      invulnRemainingSeconds: 0,
+      knockbackVelocity: { x: 0, y: 0 },
+      gameOver: true
+    };
+  }
+  let invuln = Math.max(0, feedback.invulnRemainingSeconds - safeDt);
+  let kx = feedback.knockbackVelocity.x * Math.max(0, 1 - safeDt * 10);
+  let ky = feedback.knockbackVelocity.y * Math.max(0, 1 - safeDt * 10);
+  if (tookHit && invuln <= 0) {
+    invuln = Math.max(0.1, invulnDurationSeconds);
+    const len = Math.hypot(hitDirection.x, hitDirection.y);
+    if (len > 1e-6) {
+      kx = (hitDirection.x / len) * knockbackSpeed;
+      ky = (hitDirection.y / len) * knockbackSpeed;
+    }
+  }
+  return {
+    invulnRemainingSeconds: invuln,
+    knockbackVelocity: { x: kx, y: ky },
+    gameOver: false
+  };
+}
+
+export function resetRunState(maxHp = 100): {
+  collisionState: CombatCollisionState;
+  damageFeedback: PlayerDamageFeedback;
+} {
+  return {
+    collisionState: createCombatCollisionState(maxHp),
+    damageFeedback: createPlayerDamageFeedback()
+  };
+}

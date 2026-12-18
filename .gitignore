@@ -4,3 +4,6 @@ dist/
 .test-build/
 *.log
 
+
+.vercel
+.env*

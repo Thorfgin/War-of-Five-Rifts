@@ -1,16 +1,23 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { DEFAULT_MOVEMENT_CONFIG, MovementConfig } from '../config/movementConfig.js';
-import { DEFAULT_WEAPON_CONFIG, WeaponConfig } from '../config/weaponConfig.js';
+import {
+  computeEffectiveWeaponRangeTiles,
+  DEFAULT_WEAPON_CONFIG,
+  WeaponConfig
+} from '../config/weaponConfig.js';
 import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
 import { isWithinArenaBounds } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
 
 export class ProjectileState implements Poolable {
   public active = false;
+  public originWorld: WorldPoint = { x: 0, y: 0 };
   public worldPos: WorldPoint = { x: 0, y: 0 };
   public prevWorldPos: WorldPoint = { x: 0, y: 0 };
   public velocity: WorldPoint = { x: 0, y: 0 };
   public remainingLifeSeconds = 0;
+  public maxRangeTiles = DEFAULT_WEAPON_CONFIG.baseRangeTiles;
+  public traveledDistanceTiles = 0;
   public groundHitbox: GroundHitbox = {
     cx: 0,
     cy: 0,
@@ -20,6 +27,8 @@ export class ProjectileState implements Poolable {
 
   public reset(): void {
     this.active = false;
+    this.originWorld.x = 0;
+    this.originWorld.y = 0;
     this.worldPos.x = 0;
     this.worldPos.y = 0;
     this.prevWorldPos.x = 0;
@@ -27,6 +36,8 @@ export class ProjectileState implements Poolable {
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.remainingLifeSeconds = 0;
+    this.maxRangeTiles = DEFAULT_WEAPON_CONFIG.baseRangeTiles;
+    this.traveledDistanceTiles = 0;
     this.groundHitbox.cx = 0;
     this.groundHitbox.cy = 0;
     this.groundHitbox.radiusX = DEFAULT_WEAPON_CONFIG.projectileRadiusX;
@@ -87,7 +98,8 @@ export function stepPrimaryWeapon(
   fireRequested: boolean,
   deltaSeconds: number,
   weaponConfig: WeaponConfig = DEFAULT_WEAPON_CONFIG,
-  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG
+  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG,
+  sightRadiusTiles?: number
 ): boolean {
   const clampedDt = Math.min(
     movementConfig.maxDeltaSeconds,
@@ -116,6 +128,10 @@ export function stepPrimaryWeapon(
     return false;
   }
 
+  const effectiveRangeTiles = computeEffectiveWeaponRangeTiles(weaponConfig, sightRadiusTiles);
+
+  slot.originWorld.x = originWorld.x;
+  slot.originWorld.y = originWorld.y;
   slot.worldPos.x = originWorld.x;
   slot.worldPos.y = originWorld.y;
   slot.prevWorldPos.x = originWorld.x;
@@ -123,6 +139,8 @@ export function stepPrimaryWeapon(
   slot.velocity.x = weapon.aimDirection.x * weaponConfig.projectileSpeedWorldPerSec;
   slot.velocity.y = weapon.aimDirection.y * weaponConfig.projectileSpeedWorldPerSec;
   slot.remainingLifeSeconds = weaponConfig.projectileLifetimeSeconds;
+  slot.maxRangeTiles = effectiveRangeTiles;
+  slot.traveledDistanceTiles = 0;
   slot.groundHitbox.cx = slot.worldPos.x;
   slot.groundHitbox.cy = slot.worldPos.y;
   slot.groundHitbox.radiusX = weaponConfig.projectileRadiusX;
@@ -160,8 +178,31 @@ export function stepProjectiles(
 
     p.prevWorldPos.x = p.worldPos.x;
     p.prevWorldPos.y = p.worldPos.y;
-    p.worldPos.x += p.velocity.x * clampedDt;
-    p.worldPos.y += p.velocity.y * clampedDt;
+
+    const stepDx = p.velocity.x * clampedDt;
+    const stepDy = p.velocity.y * clampedDt;
+    const stepDist = Math.hypot(stepDx, stepDy);
+    const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
+
+    if (remainingRange <= 1e-6) {
+      pool.release(p);
+      continue;
+    }
+
+    if (stepDist >= remainingRange && stepDist > 1e-6) {
+      const ratio = remainingRange / stepDist;
+      p.worldPos.x += stepDx * ratio;
+      p.worldPos.y += stepDy * ratio;
+      p.traveledDistanceTiles = p.maxRangeTiles;
+      p.groundHitbox.cx = p.worldPos.x;
+      p.groundHitbox.cy = p.worldPos.y;
+      pool.release(p);
+      continue;
+    }
+
+    p.worldPos.x += stepDx;
+    p.worldPos.y += stepDy;
+    p.traveledDistanceTiles += stepDist;
 
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {
       pool.release(p);

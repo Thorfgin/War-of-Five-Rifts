@@ -3,6 +3,7 @@ import { DEFAULT_WEAPON_CONFIG, WeaponConfig } from '../config/weaponConfig.js';
 import { ProjectileState } from '../gameplay/primaryWeapon.js';
 import { worldToScreen } from '../math/isometry.js';
 import { GraphicsLike } from './IsoArenaRenderer.js';
+import { computeLifetimeFadeAlpha } from './ProjectileVisualAtlas.js';
 
 export class ProjectileRenderer {
   private readonly graphics: GraphicsLike;
@@ -31,17 +32,24 @@ export class ProjectileRenderer {
         continue;
       }
 
+      const maxLife =
+        typeof p.maxLifetimeSeconds === 'number' && p.maxLifetimeSeconds > 0
+          ? p.maxLifetimeSeconds
+          : this.weaponConfig.projectileLifetimeSeconds;
+      const fadeAlpha = computeLifetimeFadeAlpha(p.remainingLifeSeconds, maxLife);
+      const scale = 0.65 + 0.35 * fadeAlpha;
+
       const pt = worldToScreen(p.worldPos, this.arenaConfig);
       const bolt = [
-        { x: pt.x, y: pt.y - 6 },
-        { x: pt.x + 5, y: pt.y - 3 },
+        { x: pt.x, y: pt.y - 6 * scale },
+        { x: pt.x + 5 * scale, y: pt.y - 3 * scale },
         { x: pt.x, y: pt.y },
-        { x: pt.x - 5, y: pt.y - 3 }
+        { x: pt.x - 5 * scale, y: pt.y - 3 * scale }
       ];
 
-      this.graphics.fillStyle(this.weaponConfig.projectileColor, 0.95);
+      this.graphics.fillStyle(this.weaponConfig.projectileColor, 0.95 * fadeAlpha);
       this.graphics.fillPoints(bolt, true);
-      this.graphics.lineStyle(1, this.weaponConfig.projectileCoreColor, 1);
+      this.graphics.lineStyle(1, this.weaponConfig.projectileCoreColor, fadeAlpha);
       this.graphics.strokePoints(bolt, true);
     }
   }

@@ -47,6 +47,7 @@ export class EnemyProjectileState implements Poolable {
   public prevWorldPos: WorldPoint = { x: 0, y: 0 };
   public velocity: WorldPoint = { x: 0, y: 0 };
   public remainingLifeSeconds = 0;
+  public maxLifeSeconds = 0;
   public groundHitbox: GroundHitbox = {
     cx: 0,
     cy: 0,
@@ -63,6 +64,7 @@ export class EnemyProjectileState implements Poolable {
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.remainingLifeSeconds = 0;
+    this.maxLifeSeconds = 0;
     this.groundHitbox.cx = 0;
     this.groundHitbox.cy = 0;
     this.groundHitbox.radiusX = DEFAULT_ENEMY_CONFIG.enemyProjectileRadiusX;
@@ -184,6 +186,7 @@ export function stepEnemies(
           shot.velocity.x = dir.x * config.enemyProjectileSpeedWorldPerSec;
           shot.velocity.y = dir.y * config.enemyProjectileSpeedWorldPerSec;
           shot.remainingLifeSeconds = config.enemyProjectileLifetimeSeconds;
+          shot.maxLifeSeconds = config.enemyProjectileLifetimeSeconds;
           shot.groundHitbox.cx = shot.worldPos.x;
           shot.groundHitbox.cy = shot.worldPos.y;
           shot.groundHitbox.radiusX = config.enemyProjectileRadiusX;
@@ -219,8 +222,10 @@ export function stepEnemyProjectiles(
       continue;
     }
 
+    const LIFE_EPSILON_SECONDS = 1e-9;
     p.remainingLifeSeconds -= clampedDt;
-    if (p.remainingLifeSeconds <= 0) {
+    if (p.remainingLifeSeconds <= LIFE_EPSILON_SECONDS) {
+      p.remainingLifeSeconds = 0;
       pool.release(p);
       continue;
     }
@@ -353,4 +358,19 @@ export function resolveCombatGroundCollisions(
     enemiesDefeated: nextDefeated,
     playerHitsTaken: nextHitsTaken
   };
+}
+
+export function computeEnemyProjectileFadeAlpha(
+  remainingLifeSeconds: number,
+  maxLifeSeconds: number
+): number {
+  if (maxLifeSeconds <= 0) {
+    return 1;
+  }
+  const ratio = Math.max(0, Math.min(1, remainingLifeSeconds / maxLifeSeconds));
+  const fadeWindow = 0.25;
+  if (ratio >= fadeWindow) {
+    return 1;
+  }
+  return Math.max(0.15, ratio / fadeWindow);
 }

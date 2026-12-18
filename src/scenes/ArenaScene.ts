@@ -1,26 +1,26 @@
 import Phaser from 'phaser';
 import { ArenaConfig, createArenaConfig } from '../config/arenaConfig.js';
-import { createEnemyConfig, EnemyConfig } from '../config/enemyConfig.js';
-import { createMovementConfig, MovementConfig } from '../config/movementConfig.js';
-import { createWeaponConfig, WeaponConfig } from '../config/weaponConfig.js';
+import { EnemyConfig, createEnemyConfig } from '../config/enemyConfig.js';
+import { MovementConfig, createMovementConfig } from '../config/movementConfig.js';
+import { WeaponConfig, createWeaponConfig } from '../config/weaponConfig.js';
 import {
-  createInitialMovementState,
   MovementState,
-  stepMovementState,
-  WasdInputState
+  WasdInputState,
+  createInitialMovementState,
+  stepMovementState
 } from '../gameplay/isometricMovement.js';
 import {
   CIRCLE_CLIP_MARGIN_FACTOR,
+  PrimaryWeaponState,
   computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
-  PrimaryWeaponState,
   scaleIsoEllipseRadii,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../gameplay/primaryWeapon.js';
 import {
-  createEnemyWaveSystemState,
   EnemyWaveSystemState,
+  createEnemyWaveSystemState,
   resolveCombatGroundCollisions,
   spawnEnemy,
   stepEnemies,
@@ -28,8 +28,9 @@ import {
 } from '../gameplay/enemySystem.js';
 import { CombatCollisionState, createCombatCollisionState } from '../gameplay/groundCollision.js';
 import { computeStableAimTargetWorld, resolvePointerWorldFromCamera } from '../gameplay/aimMath.js';
-import { getArenaScreenBounds, screenToWorld, worldToScreen } from '../math/isometry.js';
-import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
+import { filterEntitiesForFogVisibility } from '../gameplay/fogVisibility.js';
+import { getArenaScreenBounds, worldToScreen } from '../math/isometry.js';
+import { IsoArenaRenderer, isWithinCircularSight } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
@@ -43,12 +44,6 @@ interface WasdKeys {
 
 export const WAVE_SPAWN_INTERVAL_SECONDS = 2.5;
 export const WAVE_MAX_ACTIVE_ENEMIES = 8;
-
-/**
- * Computes pointer world coordinates consistently after camera movement.
- * Uses camera.getWorldPoint when available, otherwise falls back to scrollX/scrollY.
- */
-
 
 export class ArenaScene extends Phaser.Scene {
   private arenaConfig: ArenaConfig = createArenaConfig();
@@ -80,10 +75,11 @@ export class ArenaScene extends Phaser.Scene {
 
   public create(): void {
     const arenaGraphics = this.add.graphics();
+    arenaGraphics.setDepth(0);
     this.arenaRenderer = new IsoArenaRenderer(arenaGraphics, this.arenaConfig);
-    this.arenaRenderer.renderArena();
 
     const playerGraphics = this.add.graphics();
+    playerGraphics.setDepth(20);
     this.playerRenderer = new PlayerMarkerRenderer(
       playerGraphics,
       this.arenaConfig,
@@ -91,6 +87,7 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     const projectileGraphics = this.add.graphics();
+    projectileGraphics.setDepth(15);
     this.projectileRenderer = new ProjectileRenderer(
       projectileGraphics,
       this.arenaConfig,
@@ -98,6 +95,7 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     const enemyGraphics = this.add.graphics();
+    enemyGraphics.setDepth(12);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -120,13 +118,6 @@ export class ArenaScene extends Phaser.Scene {
     spawnEnemy(this.waveState, 'runner', { x: 42, y: 10 }, this.arenaConfig, this.enemyConfig);
     spawnEnemy(this.waveState, 'skirmisher', { x: 20, y: 22 }, this.arenaConfig, this.enemyConfig);
 
-    this.playerRenderer.render(this.playerState);
-    this.projectileRenderer.render(this.weaponState.pool.getAllItems());
-    this.enemyRenderer.render(
-      this.waveState.enemyPool.getAllItems(),
-      this.waveState.enemyProjectilePool.getAllItems()
-    );
-
     const bounds = getArenaScreenBounds(this.arenaConfig);
     this.cameras.main.setBounds(
       bounds.minX - 120,
@@ -134,8 +125,9 @@ export class ArenaScene extends Phaser.Scene {
       bounds.width + 240,
       bounds.height + 240
     );
-    const startScreenPos = worldToScreen(startPos, this.arenaConfig);
-    this.cameras.main.centerOn(startScreenPos.x, startScreenPos.y);
+    this.cameras.main.centerOn(startScreen.x, startScreen.y);
+
+    this.renderFrame(this.playerState);
 
     if (this.input.keyboard) {
       this.wasdKeys = this.input.keyboard.addKeys({
@@ -154,7 +146,7 @@ export class ArenaScene extends Phaser.Scene {
         backgroundColor: '#0f172a'
       })
       .setScrollFactor(0)
-      .setDepth(10);
+      .setDepth(50);
 
     this.updateStatusHud();
 
@@ -182,6 +174,31 @@ export class ArenaScene extends Phaser.Scene {
         }
       });
     }
+  }
+
+  private renderFrame(state: MovementState): void {
+    const focusWorld = state.position;
+    this.arenaRenderer?.renderArena(focusWorld);
+    this.playerRenderer?.render(state);
+
+    const sightRadius = this.arenaConfig.sightRadiusTiles ?? this.weaponConfig.baseRangeTiles;
+    const circularFog = this.arenaConfig.circularFogOfWar !== false;
+
+    const visibleEnemies = filterEntitiesForFogVisibility(
+      this.waveState.enemyPool.getAllItems(),
+      focusWorld,
+      sightRadius,
+      circularFog
+    );
+    const visibleEnemyShots = filterEntitiesForFogVisibility(
+      this.waveState.enemyProjectilePool.getAllItems(),
+      focusWorld,
+      sightRadius,
+      circularFog
+    );
+
+    this.enemyRenderer?.render(visibleEnemies, visibleEnemyShots);
+    this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
   }
 
   private syncPointerWorld(): void {
@@ -242,7 +259,6 @@ export class ArenaScene extends Phaser.Scene {
     const screenPos = worldToScreen(nextState.position, this.arenaConfig);
     this.cameras.main.centerOn(screenPos.x, screenPos.y);
 
-    // Sync pointer world AFTER camera centerOn using camera matrix / scroll
     this.syncPointerWorld();
 
     const aimTarget = computeStableAimTargetWorld(
@@ -252,7 +268,7 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     const fireRequested = this.isPrimaryFireDown();
-    const sightRadiusTiles = this.weaponConfig.baseRangeTiles;
+    const sightRadiusTiles = this.arenaConfig.sightRadiusTiles ?? this.weaponConfig.baseRangeTiles;
 
     stepPrimaryWeapon(
       this.weaponState,
@@ -310,12 +326,7 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     this.playerState = nextState;
-    this.playerRenderer?.render(this.playerState);
-    this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
-    this.enemyRenderer?.render(
-      this.waveState.enemyPool.getAllItems(),
-      this.waveState.enemyProjectilePool.getAllItems()
-    );
+    this.renderFrame(this.playerState);
 
     if (this.movementConfig.showDebugCoords) {
       this.updateStatusHud();

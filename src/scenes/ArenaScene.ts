@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ArenaConfig, createArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
+import { ArenaConfig, createArenaConfig } from '../config/arenaConfig.js';
 import { createEnemyConfig, EnemyConfig } from '../config/enemyConfig.js';
 import { createMovementConfig, MovementConfig } from '../config/movementConfig.js';
 import { createWeaponConfig, WeaponConfig } from '../config/weaponConfig.js';
@@ -14,6 +14,7 @@ import {
   computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
   PrimaryWeaponState,
+  scaleIsoEllipseRadii,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../gameplay/primaryWeapon.js';
@@ -25,18 +26,13 @@ import {
   stepEnemies,
   stepEnemyProjectiles
 } from '../gameplay/enemySystem.js';
-import {
-  applyFogOverlayLayerDepth,
-  DisplayObjectLike,
-  filterEnemiesForFogRender,
-  syncEntityWithFog,
-  WorldEntityLike
-} from '../gameplay/arenaSceneFogSync.js';
-import { LAYER_DEPTH } from '../gameplay/fogVisibility.js';
-import { clampWorldToArena, getArenaScreenBounds, screenToWorld, worldToScreen } from '../math/isometry.js';
-import { GraphicsLike, IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
+import { CombatCollisionState, createCombatCollisionState } from '../gameplay/groundCollision.js';
+import { computeStableAimTargetWorld, resolvePointerWorldFromCamera } from '../gameplay/aimMath.js';
+import { getArenaScreenBounds, screenToWorld, worldToScreen } from '../math/isometry.js';
+import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
+import { EnemyRenderer } from '../render/EnemyRenderer.js';
 
 interface WasdKeys {
   w: Phaser.Input.Keyboard.Key;
@@ -45,21 +41,14 @@ interface WasdKeys {
   d: Phaser.Input.Keyboard.Key;
 }
 
-export interface ArenaSceneHostLike {
-  add?: {
-    graphics?(config?: { x?: number; y?: number }): GraphicsLike & DisplayObjectLike;
-  };
-  cameras?: {
-    main?: {
-      centerOn?(x: number, y: number): void;
-      setRoundPixels?(round: boolean): void;
-    };
-  };
-}
+export const WAVE_SPAWN_INTERVAL_SECONDS = 2.5;
+export const WAVE_MAX_ACTIVE_ENEMIES = 8;
 
-const WAVE_SPAWN_INTERVAL_SECONDS = 3.5;
-const WAVE_MAX_ACTIVE_ENEMIES = 24;
-const WAVE_BATCH_SIZE = 3;
+/**
+ * Computes pointer world coordinates consistently after camera movement.
+ * Uses camera.getWorldPoint when available, otherwise falls back to scrollX/scrollY.
+ */
+
 
 export class ArenaScene extends Phaser.Scene {
   private arenaConfig: ArenaConfig = createArenaConfig();
@@ -69,7 +58,7 @@ export class ArenaScene extends Phaser.Scene {
   private arenaRenderer?: IsoArenaRenderer;
   private playerRenderer?: PlayerMarkerRenderer;
   private projectileRenderer?: ProjectileRenderer;
-  private enemyGraphics?: Phaser.GameObjects.Graphics;
+  private enemyRenderer?: EnemyRenderer;
   private playerState: MovementState = createInitialMovementState(
     { x: 32, y: 16 },
     this.arenaConfig,
@@ -77,252 +66,22 @@ export class ArenaScene extends Phaser.Scene {
   );
   private weaponState: PrimaryWeaponState = createPrimaryWeaponState(this.weaponConfig);
   private waveState: EnemyWaveSystemState = createEnemyWaveSystemState(this.enemyConfig);
+  private collisionState: CombatCollisionState = createCombatCollisionState(100);
   private wasdKeys?: WasdKeys;
   private statusText?: Phaser.GameObjects.Text;
+  private pointerScreen = { x: 0, y: 0 };
   private pointerWorld = { x: 32, y: 16 };
   private handleContextMenu?: (event: MouseEvent) => void;
-  private playerHp = 100;
-  private playerInvulnRemainingSeconds = 0;
-  private enemiesDefeated = 0;
-  private playerHitsTaken = 0;
-  private spawnCounter = 0;
+  private spawnToggle = false;
 
-  // Fog / unit-test coupling state
-  private hostScene?: ArenaSceneHostLike;
-  private fogOverlayGraphics?: GraphicsLike & DisplayObjectLike;
-  private readonly entityVisuals: Map<string, DisplayObjectLike> = new Map();
-  private fogEnemies: WorldEntityLike[] = [];
-  private fogProjectiles: WorldEntityLike[] = [];
-  private fogPlayerEntity: WorldEntityLike = {
-    id: 'player',
-    position: { x: 64, y: 64 },
-    active: true
-  };
-
-  constructor(
-    sceneOrConfig?: ArenaSceneHostLike | ArenaConfig,
-    arenaConfigArg?: ArenaConfig,
-    initialFocusWorld?: { x: number; y: number }
-  ) {
+  constructor() {
     super({ key: 'ArenaScene' });
-
-    if (sceneOrConfig && 'add' in sceneOrConfig) {
-      this.hostScene = sceneOrConfig;
-      this.arenaConfig = arenaConfigArg ?? DEFAULT_ARENA_CONFIG;
-      const startPos = initialFocusWorld ?? {
-        x: this.arenaConfig.cols * 0.5,
-        y: this.arenaConfig.rows * 0.5
-      };
-      this.fogPlayerEntity = { id: 'player', position: { ...startPos }, active: true };
-      this.ensureHostLayers(this.hostScene);
-    } else if (sceneOrConfig && 'cols' in sceneOrConfig) {
-      this.arenaConfig = sceneOrConfig;
-    }
-  }
-
-  private ensureHostLayers(host?: ArenaSceneHostLike): void {
-    if (!host?.add?.graphics) {
-      return;
-    }
-    if (!this.arenaRenderer) {
-      const floorGraphics = host.add.graphics({ x: 0, y: 0 });
-      if (typeof floorGraphics.setDepth === 'function') {
-        floorGraphics.setDepth(LAYER_DEPTH.ARENA_FLOOR);
-      }
-      this.arenaRenderer = new IsoArenaRenderer(floorGraphics, this.arenaConfig);
-    }
-    if (!this.fogOverlayGraphics) {
-      this.fogOverlayGraphics = host.add.graphics({ x: 0, y: 0 });
-      applyFogOverlayLayerDepth(this.fogOverlayGraphics, this.arenaConfig);
-    }
-  }
-
-  public getRenderer(): IsoArenaRenderer | undefined {
-    return this.arenaRenderer;
-  }
-
-  public setEntities(
-    enemies: WorldEntityLike[],
-    projectiles: WorldEntityLike[] = [],
-    visualsById?: Record<string, DisplayObjectLike>
-  ): void {
-    this.fogEnemies = enemies;
-    this.fogProjectiles = projectiles;
-    if (visualsById) {
-      for (const [id, visual] of Object.entries(visualsById)) {
-        this.entityVisuals.set(id, visual);
-      }
-    }
-  }
-
-  public updateFrame(
-    playerPos: { x: number; y: number },
-    cameraTarget?: DisplayObjectLike,
-    scene?: ArenaSceneHostLike
-  ): {
-    playerDepth: number;
-    enemyVisibilities: Array<{ id?: string; visible: boolean; alpha: number; depth: number }>;
-    projectileVisibilities: Array<{ id?: string; visible: boolean; alpha: number; depth: number }>;
-  } {
-    const host = scene ?? this.hostScene;
-    this.ensureHostLayers(host);
-
-    this.fogPlayerEntity.position = { x: playerPos.x, y: playerPos.y };
-    const focusWorld = this.fogPlayerEntity.position;
-
-    if (!this.arenaRenderer) {
-      return {
-        playerDepth: LAYER_DEPTH.ENTITY_BASE,
-        enemyVisibilities: [],
-        projectileVisibilities: []
-      };
-    }
-
-    this.arenaRenderer.renderArena(focusWorld);
-
-    if (this.fogOverlayGraphics) {
-      applyFogOverlayLayerDepth(this.fogOverlayGraphics, this.arenaConfig);
-    }
-
-    const focusScreen = worldToScreen(focusWorld, this.arenaConfig);
-    host?.cameras?.main?.centerOn?.(focusScreen.x, focusScreen.y);
-
-    const playerSync = syncEntityWithFog(
-      this.fogPlayerEntity,
-      cameraTarget,
-      this.arenaRenderer,
-      focusWorld,
-      true
-    );
-
-    const enemyVisibilities = this.fogEnemies.map((enemy, idx) => {
-      const key = enemy.id ?? `enemy_${idx}`;
-      const visual = this.entityVisuals.get(key);
-      const synced = syncEntityWithFog(enemy, visual, this.arenaRenderer!, focusWorld, false);
-      return {
-        id: enemy.id,
-        visible: synced.visible,
-        alpha: synced.alpha,
-        depth: synced.depth
-      };
-    });
-
-    const projectileVisibilities = this.fogProjectiles.map((proj, idx) => {
-      const key = proj.id ?? `proj_${idx}`;
-      const visual = this.entityVisuals.get(key);
-      const synced = syncEntityWithFog(proj, visual, this.arenaRenderer!, focusWorld, false);
-      return {
-        id: proj.id,
-        visible: synced.visible,
-        alpha: synced.alpha,
-        depth: synced.depth
-      };
-    });
-
-    return {
-      playerDepth: playerSync.depth,
-      enemyVisibilities,
-      projectileVisibilities
-    };
-  }
-
-  private seedInitialEnemies(center: { x: number; y: number }): void {
-    const offsets: Array<{ dx: number; dy: number; archetype: 'runner' | 'skirmisher' }> = [
-      { dx: 7, dy: 2, archetype: 'runner' },
-      { dx: 8, dy: -3, archetype: 'skirmisher' },
-      { dx: -7, dy: 4, archetype: 'runner' },
-      { dx: -8, dy: -4, archetype: 'skirmisher' },
-      { dx: 2, dy: 8, archetype: 'runner' }
-    ];
-    for (const o of offsets) {
-      spawnEnemy(
-        this.waveState,
-        o.archetype,
-        { x: center.x + o.dx, y: center.y + o.dy },
-        this.arenaConfig,
-        this.enemyConfig
-      );
-    }
-    this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
-  }
-
-  private stepWaveSpawner(playerWorld: { x: number; y: number }, dtSeconds: number): void {
-    this.waveState.spawnCooldownRemainingSeconds = Math.max(
-      0,
-      this.waveState.spawnCooldownRemainingSeconds - dtSeconds
-    );
-    if (this.waveState.spawnCooldownRemainingSeconds > 0) {
-      return;
-    }
-
-    const activeEnemies = this.waveState.enemyPool.getActiveCount();
-    if (activeEnemies >= WAVE_MAX_ACTIVE_ENEMIES) {
-      this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
-      return;
-    }
-
-    const spawnRadius = Math.max(8, this.weaponConfig.baseRangeTiles * 0.85);
-    const toSpawn = Math.min(WAVE_BATCH_SIZE, WAVE_MAX_ACTIVE_ENEMIES - activeEnemies);
-
-    for (let i = 0; i < toSpawn; i++) {
-      this.spawnCounter += 1;
-      const angle = (this.spawnCounter * 2.39996323) % (Math.PI * 2);
-      const candidate = clampWorldToArena(
-        {
-          x: playerWorld.x + Math.cos(angle) * spawnRadius,
-          y: playerWorld.y + Math.sin(angle) * spawnRadius
-        },
-        this.arenaConfig
-      );
-      const archetype = this.spawnCounter % 3 === 0 ? 'skirmisher' : 'runner';
-      spawnEnemy(this.waveState, archetype, candidate, this.arenaConfig, this.enemyConfig);
-    }
-
-    this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
-  }
-
-  private renderEnemies(): void {
-    if (!this.enemyGraphics) return;
-    this.enemyGraphics.clear();
-    const enemies = this.waveState.enemyPool.getAllItems();
-    const visibleEnemies = filterEnemiesForFogRender(
-      enemies,
-      this.arenaRenderer,
-      this.playerState.position
-    );
-
-    for (let i = 0; i < visibleEnemies.length; i++) {
-      const { enemy: e, alpha } = visibleEnemies[i];
-      const screen = worldToScreen(e.worldPos, this.arenaConfig);
-      const isSkirmisher = e.archetype === 'skirmisher';
-      const fill = isSkirmisher ? 0x9333ea : 0x7e22ce;
-      const core = isSkirmisher ? 0xd8b4fe : 0xc084fc;
-      this.enemyGraphics.fillStyle(fill, 0.9 * alpha);
-      this.enemyGraphics.fillEllipse(screen.x, screen.y + 4, 14, 7);
-      this.enemyGraphics.fillStyle(core, alpha);
-      this.enemyGraphics.fillPoints(
-        [
-          { x: screen.x, y: screen.y - 12 },
-          { x: screen.x + 6, y: screen.y - 4 },
-          { x: screen.x, y: screen.y + 3 },
-          { x: screen.x - 6, y: screen.y - 4 }
-        ],
-        true
-      );
-    }
   }
 
   public create(): void {
     const arenaGraphics = this.add.graphics();
-    arenaGraphics.setDepth(LAYER_DEPTH.ARENA_FLOOR);
     this.arenaRenderer = new IsoArenaRenderer(arenaGraphics, this.arenaConfig);
-
-    const fogGraphics = this.add.graphics();
-    applyFogOverlayLayerDepth(fogGraphics, this.arenaConfig);
-    this.fogOverlayGraphics = fogGraphics;
-
-    this.enemyGraphics = this.add.graphics();
-    this.enemyGraphics.setDepth(LAYER_DEPTH.ENTITY_BASE + 1);
+    this.arenaRenderer.renderArena();
 
     const playerGraphics = this.add.graphics();
     this.playerRenderer = new PlayerMarkerRenderer(
@@ -338,6 +97,13 @@ export class ArenaScene extends Phaser.Scene {
       this.weaponConfig
     );
 
+    const enemyGraphics = this.add.graphics();
+    this.enemyRenderer = new EnemyRenderer(
+      enemyGraphics,
+      this.arenaConfig,
+      this.enemyConfig
+    );
+
     const startPos = {
       x: this.arenaConfig.cols * 0.5,
       y: this.arenaConfig.rows * 0.5
@@ -347,12 +113,19 @@ export class ArenaScene extends Phaser.Scene {
       this.arenaConfig,
       this.movementConfig
     );
-    this.seedInitialEnemies(startPos);
-    this.arenaRenderer.renderArena(this.playerState.position);
     this.pointerWorld = { ...this.playerState.position };
+    const startScreen = worldToScreen(startPos, this.arenaConfig);
+    this.pointerScreen = { x: startScreen.x, y: startScreen.y };
+
+    spawnEnemy(this.waveState, 'runner', { x: 42, y: 10 }, this.arenaConfig, this.enemyConfig);
+    spawnEnemy(this.waveState, 'skirmisher', { x: 20, y: 22 }, this.arenaConfig, this.enemyConfig);
+
     this.playerRenderer.render(this.playerState);
-    this.renderEnemies();
     this.projectileRenderer.render(this.weaponState.pool.getAllItems());
+    this.enemyRenderer.render(
+      this.waveState.enemyPool.getAllItems(),
+      this.waveState.enemyProjectilePool.getAllItems()
+    );
 
     const bounds = getArenaScreenBounds(this.arenaConfig);
     this.cameras.main.setBounds(
@@ -361,8 +134,8 @@ export class ArenaScene extends Phaser.Scene {
       bounds.width + 240,
       bounds.height + 240
     );
-    const startScreen = worldToScreen(this.playerState.position, this.arenaConfig);
-    this.cameras.main.centerOn(startScreen.x, startScreen.y);
+    const startScreenPos = worldToScreen(startPos, this.arenaConfig);
+    this.cameras.main.centerOn(startScreenPos.x, startScreenPos.y);
 
     if (this.input.keyboard) {
       this.wasdKeys = this.input.keyboard.addKeys({
@@ -381,20 +154,20 @@ export class ArenaScene extends Phaser.Scene {
         backgroundColor: '#0f172a'
       })
       .setScrollFactor(0)
-      .setDepth(50);
+      .setDepth(10);
 
     this.updateStatusHud();
 
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      this.syncPointerWorld(pointer);
+    const syncPointer = (pointer: Phaser.Input.Pointer) => {
+      this.pointerScreen = { x: pointer.x, y: pointer.y };
+      this.syncPointerWorld();
       if (this.movementConfig.showDebugCoords) {
         this.updateStatusHud();
       }
-    });
+    };
 
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      this.syncPointerWorld(pointer);
-    });
+    this.input.on('pointermove', syncPointer);
+    this.input.on('pointerdown', syncPointer);
 
     const canvas = this.game.canvas;
     if (canvas) {
@@ -411,26 +184,11 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private syncPointerWorld(pointer: Phaser.Input.Pointer): void {
+  private syncPointerWorld(): void {
     const cam = this.cameras.main;
-    const screenX = typeof pointer.x === 'number' ? pointer.x : pointer.worldX;
-    const screenY = typeof pointer.y === 'number' ? pointer.y : pointer.worldY;
-
-    let worldX = pointer.worldX;
-    let worldY = pointer.worldY;
-    if (cam && typeof cam.getWorldPoint === 'function') {
-      const wp = cam.getWorldPoint(screenX, screenY) as { x?: number; y?: number };
-      if (typeof wp?.x === 'number' && typeof wp?.y === 'number') {
-        worldX = wp.x;
-        worldY = wp.y;
-      }
-    } else if (cam) {
-      worldX = screenX + cam.scrollX;
-      worldY = screenY + cam.scrollY;
-    }
-
-    this.pointerWorld = screenToWorld(
-      { x: worldX, y: worldY },
+    this.pointerWorld = resolvePointerWorldFromCamera(
+      this.pointerScreen,
+      cam,
       this.arenaConfig
     );
   }
@@ -441,6 +199,25 @@ export class ArenaScene extends Phaser.Scene {
       return false;
     }
     return pointer.button === 0 || Boolean(pointer.leftButtonDown());
+  }
+
+  private stepWaveSpawning(dtSeconds: number): void {
+    if (this.waveState.spawnCooldownRemainingSeconds > 0) {
+      this.waveState.spawnCooldownRemainingSeconds = Math.max(
+        0,
+        this.waveState.spawnCooldownRemainingSeconds - dtSeconds
+      );
+      return;
+    }
+
+    if (this.waveState.enemyPool.getActiveCount() < WAVE_MAX_ACTIVE_ENEMIES) {
+      this.spawnToggle = !this.spawnToggle;
+      const arch = this.spawnToggle ? 'runner' : 'skirmisher';
+      const sx = this.spawnToggle ? 56 : 8;
+      const sy = this.spawnToggle ? 8 : 24;
+      spawnEnemy(this.waveState, arch, { x: sx, y: sy }, this.arenaConfig, this.enemyConfig);
+      this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
+    }
   }
 
   public update(_time: number, deltaMs: number): void {
@@ -462,23 +239,25 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
-    this.playerState = nextState;
-    this.arenaRenderer?.renderArena(this.playerState.position);
-    const playerScreen = worldToScreen(this.playerState.position, this.arenaConfig);
-    this.cameras.main.centerOn(playerScreen.x, playerScreen.y);
+    const screenPos = worldToScreen(nextState.position, this.arenaConfig);
+    this.cameras.main.centerOn(screenPos.x, screenPos.y);
 
-    const activePointer = this.input.activePointer;
-    if (activePointer) {
-      this.syncPointerWorld(activePointer);
-    }
+    // Sync pointer world AFTER camera centerOn using camera matrix / scroll
+    this.syncPointerWorld();
+
+    const aimTarget = computeStableAimTargetWorld(
+      nextState.position,
+      this.pointerWorld,
+      this.weaponState.aimDirection
+    );
 
     const fireRequested = this.isPrimaryFireDown();
     const sightRadiusTiles = this.weaponConfig.baseRangeTiles;
 
     stepPrimaryWeapon(
       this.weaponState,
-      this.playerState.position,
-      this.pointerWorld,
+      nextState.position,
+      aimTarget,
       fireRequested,
       dtSeconds,
       this.weaponConfig,
@@ -486,7 +265,8 @@ export class ArenaScene extends Phaser.Scene {
       sightRadiusTiles
     );
 
-    const ellipse = computeIsoEllipseRadiiFromArena(sightRadiusTiles, this.arenaConfig);
+    const baseEllipse = computeIsoEllipseRadiiFromArena(sightRadiusTiles, this.arenaConfig);
+    const clipEllipse = scaleIsoEllipseRadii(baseEllipse, CIRCLE_CLIP_MARGIN_FACTOR);
     stepProjectiles(
       this.weaponState.pool,
       dtSeconds,
@@ -494,17 +274,16 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig,
       {
         rangeMode: this.weaponConfig.rangeMode,
-        playerWorld: this.playerState.position,
+        playerWorld: nextState.position,
         circleRadiusTiles: sightRadiusTiles,
-        isoEllipseRadiusTiles: ellipse,
-        clipMarginFactor: CIRCLE_CLIP_MARGIN_FACTOR
+        isoEllipseRadiusTiles: clipEllipse
       }
     );
 
-    this.stepWaveSpawner(this.playerState.position, dtSeconds);
+    this.stepWaveSpawning(dtSeconds);
     stepEnemies(
       this.waveState,
-      this.playerState.position,
+      nextState.position,
       dtSeconds,
       this.arenaConfig,
       this.enemyConfig,
@@ -517,32 +296,28 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
-    const collisionResult = resolveCombatGroundCollisions(
-      this.playerState.groundHitbox,
+    this.collisionState = resolveCombatGroundCollisions(
+      nextState.groundHitbox,
       this.weaponState.pool,
       this.waveState,
-      {
-        playerHp: this.playerHp,
-        playerInvulnRemainingSeconds: this.playerInvulnRemainingSeconds,
-        enemiesDefeated: this.enemiesDefeated,
-        playerHitsTaken: this.playerHitsTaken
-      },
-      dtSeconds
+      this.collisionState,
+      dtSeconds,
+      15,
+      10,
+      12,
+      this.enemyConfig,
+      this.movementConfig
     );
-    this.playerHp = collisionResult.playerHp;
-    this.playerInvulnRemainingSeconds = collisionResult.playerInvulnRemainingSeconds;
-    this.enemiesDefeated = collisionResult.enemiesDefeated;
-    this.playerHitsTaken = collisionResult.playerHitsTaken;
 
-    const moved =
-      nextState.position.x !== this.playerState.position.x ||
-      nextState.position.y !== this.playerState.position.y;
-
+    this.playerState = nextState;
     this.playerRenderer?.render(this.playerState);
-    this.renderEnemies();
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
+    this.enemyRenderer?.render(
+      this.waveState.enemyPool.getAllItems(),
+      this.waveState.enemyProjectilePool.getAllItems()
+    );
 
-    if (moved || this.movementConfig.showDebugCoords) {
+    if (this.movementConfig.showDebugCoords) {
       this.updateStatusHud();
     }
   }
@@ -556,10 +331,10 @@ export class ArenaScene extends Phaser.Scene {
       return;
     }
     const { x, y } = this.playerState.position;
-    const activeShots = this.weaponState.pool.getActiveCount();
-    const activeEnemies = this.waveState.enemyPool.getActiveCount();
+    const enemiesActive = this.waveState.enemyPool.getActiveCount();
+    const eShots = this.waveState.enemyProjectilePool.getActiveCount();
     this.statusText.setText(
-      `War of Five Rifts | T-04 Aim+Fire (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | Pos (${x.toFixed(2)}, ${y.toFixed(2)}) | Aim (${this.pointerWorld.x.toFixed(1)}, ${this.pointerWorld.y.toFixed(1)}) | Shots ${activeShots} | Enemies ${activeEnemies}`
+      `War of Five Rifts | v2.9 (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})`
     );
   }
 }

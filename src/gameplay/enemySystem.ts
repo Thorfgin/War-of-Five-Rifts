@@ -353,8 +353,10 @@ export function resolveCombatGroundCollisions(
   }
 
   return {
+    ...collisionState,
     playerHp: nextHp,
     playerInvulnRemainingSeconds: invulnRemaining,
+    invulnRemainingSeconds: invulnRemaining,
     enemiesDefeated: nextDefeated,
     playerHitsTaken: nextHitsTaken
   };

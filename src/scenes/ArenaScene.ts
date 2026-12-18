@@ -24,7 +24,13 @@ import {
   stepEnemies,
   stepEnemyProjectiles
 } from '../gameplay/enemySystem.js';
-import { CombatCollisionState, createCombatCollisionState } from '../gameplay/groundCollision.js';
+import {
+  CombatCollisionState,
+  applyPlayerKnockback,
+  createCombatCollisionState,
+  enforceGameOverLock,
+  resetRunState
+} from '../gameplay/groundCollision.js';
 import { computeStableAimTargetWorld, resolvePointerWorldFromCamera } from '../gameplay/aimMath.js';
 import { filterEntitiesForFogVisibility } from '../gameplay/fogVisibility.js';
 import {
@@ -67,6 +73,7 @@ export class ArenaScene extends Phaser.Scene {
   private waveState: EnemyWaveSystemState = createEnemyWaveSystemState(this.enemyConfig);
   private collisionState: CombatCollisionState = createCombatCollisionState(100);
   private wasdKeys?: WasdKeys;
+  private restartKey?: Phaser.Input.Keyboard.Key;
   private statusText?: Phaser.GameObjects.Text;
   private pointerScreen = { x: 0, y: 0 };
   private pointerWorld = { x: 32, y: 16 };
@@ -145,6 +152,7 @@ export class ArenaScene extends Phaser.Scene {
         s: Phaser.Input.Keyboard.KeyCodes.S,
         d: Phaser.Input.Keyboard.KeyCodes.D
       }) as WasdKeys;
+      this.restartKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
     }
 
     this.statusText = this.add
@@ -246,7 +254,49 @@ export class ArenaScene extends Phaser.Scene {
     void spawned;
   }
 
+  private restartRun(): void {
+    const startPos = {
+      x: this.arenaConfig.cols * 0.5,
+      y: this.arenaConfig.rows * 0.5
+    };
+    resetRunState(
+      this.collisionState,
+      this.waveState,
+      this.weaponState.pool,
+      this.spawnDirectorState
+    );
+    this.weaponState = createPrimaryWeaponState(this.weaponConfig);
+    this.playerState = createInitialMovementState(
+      startPos,
+      this.arenaConfig,
+      this.movementConfig
+    );
+    this.pointerWorld = { ...this.playerState.position };
+    const startScreen = worldToScreen(startPos, this.arenaConfig);
+    this.pointerScreen = { x: startScreen.x, y: startScreen.y };
+    seedInitialEncounter(
+      this.waveState,
+      startPos,
+      this.arenaConfig,
+      this.enemyConfig,
+      this.spawnDirectorState
+    );
+    this.cameras.main.centerOn(startScreen.x, startScreen.y);
+    this.renderFrame(this.playerState);
+    this.updateStatusHud();
+  }
+
   public update(_time: number, deltaMs: number): void {
+    if (enforceGameOverLock(this.collisionState)) {
+      if (this.restartKey && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
+        this.restartRun();
+        return;
+      }
+      this.renderFrame(this.playerState);
+      this.updateStatusHud();
+      return;
+    }
+
     const input: WasdInputState = {
       up: Boolean(this.wasdKeys?.w.isDown),
       down: Boolean(this.wasdKeys?.s.isDown),
@@ -336,6 +386,15 @@ export class ArenaScene extends Phaser.Scene {
       this.enemyConfig,
       this.movementConfig
     );
+    applyPlayerKnockback(
+      nextState.position,
+      nextState.groundHitbox,
+      this.collisionState,
+      dtSeconds,
+      this.arenaConfig,
+      this.movementConfig
+    );
+    enforceGameOverLock(this.collisionState);
 
     this.playerState = nextState;
     this.renderFrame(this.playerState);
@@ -356,8 +415,11 @@ export class ArenaScene extends Phaser.Scene {
     const { x, y } = this.playerState.position;
     const enemiesActive = this.waveState.enemyPool.getActiveCount();
     const eShots = this.waveState.enemyProjectilePool.getActiveCount();
+    const gameOverSuffix = this.collisionState.isGameOver
+      ? ' | GAME OVER (Druk op R om te herstarten)'
+      : '';
     this.statusText.setText(
-      `War of Five Rifts | v2.9 (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})`
+      `War of Five Rifts | v2.9 (${this.arenaConfig.cols}x${this.arenaConfig.rows}) | HP ${this.collisionState.playerHp} | Kills ${this.collisionState.enemiesDefeated} | Enemies ${enemiesActive} | E-Shots ${eShots} | Pos (${x.toFixed(1)}, ${y.toFixed(1)})${gameOverSuffix}`
     );
   }
 }

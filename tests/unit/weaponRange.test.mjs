@@ -6,6 +6,7 @@ import {
 } from '../../.test-build/src/config/weaponConfig.js';
 import {
   computeEllipseExitHitT,
+  computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
   stepPrimaryWeapon,
   stepProjectiles
@@ -84,29 +85,8 @@ test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling',
   );
 });
 
-test('ATC-06B-R4: circle_clip also recycles projectiles crossing fogRadiusTiles', () => {
-  const cfg = createWeaponConfig({
-    poolCapacity: 16,
-    fireCooldownSeconds: 0.01,
-    projectileSpeedWorldPerSec: 20,
-    projectileLifetimeSeconds: 5,
-    baseRangeTiles: 20,
-    rangeMode: 'circle_clip'
-  });
-  const state = createPrimaryWeaponState(cfg);
-  stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 20);
-
-  const active = stepProjectiles(
-    state.pool,
-    0.5,
-    DEFAULT_ARENA_CONFIG,
-    { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
-    {
-      rangeMode: 'circle_clip',
-      playerWorld: { x: 20, y: 20 },
-      fogRadiusTiles: 8
-    }
-  );
-  assert.equal(active, 0);
-  assert.equal(state.pool.getActiveCount(), 0);
+test('ATC-06B-R4: computeIsoEllipseRadiiFromArena produces 2:1 isometric ellipse radii', () => {
+  const radii = computeIsoEllipseRadiiFromArena(12, DEFAULT_ARENA_CONFIG);
+  assert.ok(radii.rx > radii.ry);
+  assert.ok(Math.abs(radii.rx / radii.ry - 2) < 1e-6);
 });

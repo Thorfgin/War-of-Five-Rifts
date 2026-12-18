@@ -163,6 +163,24 @@ export function stepPrimaryWeapon(
   return true;
 }
 
+/**
+ * Computes 2:1 isometric ellipse radii in tile units matching the rendered blue circle.
+ * In 2:1 isometric projection, screenX = (wx - wy) * tileWidth/2, screenY = (wx + wy) * tileHeight/2.
+ * A circle of radius R in screen space corresponds to rx = R * sqrt(2), ry = R * sqrt(2) * (tileWidth/tileHeight).
+ */
+export function computeIsoEllipseRadiiFromArena(
+  rangeTiles: number,
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
+): IsoEllipseRadii {
+  const safeRange = Math.max(0.5, rangeTiles);
+  const ratio = Math.max(1, arenaConfig.tileWidth / Math.max(1, arenaConfig.tileHeight));
+  const invSqrt2 = 1 / Math.SQRT2;
+  return {
+    rx: safeRange * invSqrt2 * ratio,
+    ry: safeRange * invSqrt2
+  };
+}
+
 export function isOutsidePlayerCircle(
   projectileWorld: WorldPoint,
   playerWorld: WorldPoint,
@@ -231,9 +249,6 @@ export interface ProjectileStepOptions {
   readonly isoEllipseRadiusTiles?: IsoEllipseRadii;
   readonly fogRadiusTiles?: number;
   readonly rangeMode?: RangeMode;
-  /**
-   * @deprecated Prefer isoEllipseRadiusTiles for 2:1 isometric rendering.
-   */
   readonly isoAspectRatio?: number;
 }
 
@@ -262,7 +277,7 @@ export function stepProjectiles(
   const ellipse: IsoEllipseRadii | undefined =
     options?.isoEllipseRadiusTiles ??
     (circleRadiusTiles !== undefined
-      ? { rx: circleRadiusTiles, ry: circleRadiusTiles }
+      ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
       : undefined);
 
   let activeAfterStep = 0;
@@ -312,9 +327,8 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
     } else {
-      // circle_clip: always clip on Fog of War radius (if given) AND on the blue circle/ellipse
       if (playerWorld && fogRadiusTiles !== undefined) {
-        const fogEllipse: IsoEllipseRadii = { rx: fogRadiusTiles, ry: fogRadiusTiles };
+        const fogEllipse = computeIsoEllipseRadiiFromArena(fogRadiusTiles, arenaConfig);
         const fogHitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, fogEllipse);
         if (fogHitT !== null) {
           p.worldPos.x = p.prevWorldPos.x + stepDx * fogHitT;
@@ -342,6 +356,12 @@ export function stepProjectiles(
       p.worldPos.x = candidateEnd.x;
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
+
+      // Hard post-step guard in case player moved rapidly onto the projectile
+      if (playerWorld && ellipse && isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles ?? 0, ellipse)) {
+        pool.release(p);
+        continue;
+      }
     }
 
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {

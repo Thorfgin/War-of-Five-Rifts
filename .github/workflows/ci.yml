@@ -67,22 +67,26 @@ jobs:
         if: steps.flag.outputs.run == 'true'
         run: npm ci
 
-      - name: Build production bundle
+      - name: Pull Vercel environment & project settings
         if: steps.flag.outputs.run == 'true'
-        run: npm run build
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Remove stale .vercel directory if present
+      - name: Build prebuilt Vercel production output
         if: steps.flag.outputs.run == 'true'
-        run: rm -rf .vercel
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest build --prod --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Deploy to Vercel Production
+      - name: Deploy prebuilt output to Vercel Production
         if: steps.flag.outputs.run == 'true'
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          vercel-args: '--prod'
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest deploy --prebuilt --prod --token="${{ secrets.VERCEL_TOKEN }}"
 
   deploy-vercel-preview:
     name: deploy-vercel-preview
@@ -115,18 +119,23 @@ jobs:
         if: steps.flag.outputs.run == 'true'
         run: npm ci
 
-      - name: Build production bundle
+      - name: Pull Vercel environment & project settings (preview)
         if: steps.flag.outputs.run == 'true'
-        run: npm run build
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest pull --yes --environment=preview --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Remove stale .vercel directory if present
+      - name: Build prebuilt Vercel preview output
         if: steps.flag.outputs.run == 'true'
-        run: rm -rf .vercel
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest build --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Deploy to Vercel Preview
+      - name: Deploy prebuilt output to Vercel Preview
         if: steps.flag.outputs.run == 'true'
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx vercel@latest deploy --prebuilt --token="${{ secrets.VERCEL_TOKEN }}"

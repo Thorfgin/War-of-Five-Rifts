@@ -1,16 +1,82 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
-import { DEFAULT_ENEMY_CONFIG, EnemyConfig } from '../config/enemyConfig.js';
-import { EnemyProjectileState, EnemyState } from '../gameplay/enemySystem.js';
-import { worldToScreen } from '../math/isometry.js';
-import { GraphicsLike } from './IsoArenaRenderer.js';
+import { EnemyConfig, DEFAULT_ENEMY_CONFIG } from '../config/enemyConfig.js';
+import { computeEntityDepth, evaluateEntityFogVisibility, LAYER_DEPTH } from '../gameplay/fogVisibility.js';
+import { worldToScreen, WorldPoint } from '../math/isometry.js';
+
+export interface GroundHitboxLike {
+  x?: number;
+  y?: number;
+  radiusX?: number;
+  radiusY?: number;
+  radius?: number;
+}
+
+export interface EnemyRenderItem {
+  active: boolean;
+  archetype?: 'runner' | 'skirmisher' | string;
+  position?: WorldPoint;
+  groundHitbox?: GroundHitboxLike;
+  radius?: number;
+  hp?: number;
+  maxHp?: number;
+  flashTimer?: number;
+}
+
+export interface EnemyProjectileRenderItem {
+  active: boolean;
+  position?: WorldPoint;
+  prevPosition?: WorldPoint;
+  x?: number;
+  y?: number;
+  radius?: number;
+}
+
+export interface EnemyGraphicsLike {
+  clear(): void;
+  lineStyle(width: number, color: number, alpha?: number): void;
+  fillStyle(color: number, alpha?: number): void;
+  fillCircle(x: number, y: number, radius: number): void;
+  strokeCircle(x: number, y: number, radius: number): void;
+  fillPoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
+  strokePoints?(points: Array<{ x: number; y: number }>, close?: boolean): void;
+  setDepth?(depth: number): void;
+  setVisible?(visible: boolean): void;
+  setAlpha?(alpha: number): void;
+}
+
+export interface FogRenderContext {
+  focusWorld: WorldPoint;
+  exploredTiles?: ReadonlySet<number> | null;
+  circular?: boolean;
+}
+
+function resolveEnemyPosition(item: EnemyRenderItem): WorldPoint {
+  if (item.position && typeof item.position.x === 'number' && typeof item.position.y === 'number') {
+    return item.position;
+  }
+  return {
+    x: item.groundHitbox?.x ?? 0,
+    y: item.groundHitbox?.y ?? 0
+  };
+}
+
+function resolveProjectilePosition(proj: EnemyProjectileRenderItem): WorldPoint {
+  if (proj.position && typeof proj.position.x === 'number' && typeof proj.position.y === 'number') {
+    return proj.position;
+  }
+  return {
+    x: proj.x ?? 0,
+    y: proj.y ?? 0
+  };
+}
 
 export class EnemyRenderer {
-  private readonly graphics: GraphicsLike;
+  private readonly graphics: EnemyGraphicsLike;
   private readonly arenaConfig: ArenaConfig;
   private readonly enemyConfig: EnemyConfig;
 
   constructor(
-    graphics: GraphicsLike,
+    graphics: EnemyGraphicsLike,
     arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
     enemyConfig: EnemyConfig = DEFAULT_ENEMY_CONFIG
   ) {
@@ -20,77 +86,126 @@ export class EnemyRenderer {
   }
 
   public render(
-    enemies: readonly EnemyState[],
-    enemyProjectiles: readonly EnemyProjectileState[]
+    enemies: ReadonlyArray<EnemyRenderItem>,
+    projectiles: ReadonlyArray<EnemyProjectileRenderItem> = [],
+    fogContext?: FogRenderContext
   ): void {
+    void this.enemyConfig;
     this.graphics.clear();
+
+    const circular = fogContext?.circular ?? this.arenaConfig.circularFogOfWar;
+    const activeEnemies = enemies
+      .filter((e) => {
+        if (!e.active) return false;
+        if (!fogContext) return true;
+        const pos = resolveEnemyPosition(e);
+        const vis = evaluateEntityFogVisibility(
+          pos,
+          fogContext.focusWorld,
+          fogContext.exploredTiles,
+          this.arenaConfig,
+          circular
+        );
+        return vis.visible && vis.alpha > 0;
+      })
+      .sort((a, b) => {
+        const posA = resolveEnemyPosition(a);
+        const posB = resolveEnemyPosition(b);
+        return computeEntityDepth(posA.x, posA.y) - computeEntityDepth(posB.x, posB.y);
+      });
+
+    const maxDepth = activeEnemies.reduce<number>((acc, e) => {
+      const pos = resolveEnemyPosition(e);
+      return Math.max(acc, computeEntityDepth(pos.x, pos.y));
+    }, LAYER_DEPTH.ENTITY_BASE);
+
     if (typeof this.graphics.setDepth === 'function') {
-      this.graphics.setDepth(5);
+      this.graphics.setDepth(maxDepth);
     }
 
     const halfW = this.arenaConfig.tileWidth * 0.5;
     const halfH = this.arenaConfig.tileHeight * 0.5;
 
-    for (let i = 0; i < enemies.length; i++) {
-      const enemy = enemies[i];
-      if (!enemy.active) {
-        continue;
+    for (const enemy of activeEnemies) {
+      const pos = resolveEnemyPosition(enemy);
+      const screen = worldToScreen(pos, this.arenaConfig);
+      const rTiles =
+        enemy.radius ??
+        enemy.groundHitbox?.radiusX ??
+        enemy.groundHitbox?.radius ??
+        0.45;
+      const rx = Math.max(4, rTiles * halfW);
+      const ry = Math.max(2, rTiles * halfH);
+
+      const isFlashing = (enemy.flashTimer ?? 0) > 0;
+      const isRunner = enemy.archetype === 'runner';
+      const fillColor = isFlashing ? 0xffffff : isRunner ? 0xa855f7 : 0xec4899;
+      const strokeColor = isRunner ? 0xe9d5ff : 0xfbcfe8;
+
+      this.graphics.fillStyle(fillColor, 0.25);
+      if (typeof this.graphics.fillPoints === 'function') {
+        this.graphics.fillPoints(
+          [
+            { x: screen.x, y: screen.y - ry },
+            { x: screen.x + rx, y: screen.y },
+            { x: screen.x, y: screen.y + ry },
+            { x: screen.x - rx, y: screen.y }
+          ],
+          true
+        );
       }
 
-      const footScreen = worldToScreen(enemy.worldPos, this.arenaConfig);
-      // In 2:1 isometric projection, world X and Y both contribute to screen X and Y;
-      // scale ground ellipse radii by tile dimensions so visual footprint reflects groundHitbox.
-      const rx = Math.max(8, Math.round(enemy.groundHitbox.radiusX * halfW * 1.6));
-      const ry = Math.max(5, Math.round(enemy.groundHitbox.radiusY * halfH * 1.6));
-
-      const ellipsePoints: Array<{ x: number; y: number }> = [];
-      const segments = 12;
-      for (let s = 0; s < segments; s++) {
-        const angle = (s / segments) * Math.PI * 2;
-        ellipsePoints.push({
-          x: Math.round(footScreen.x + Math.cos(angle) * rx),
-          y: Math.round(footScreen.y + Math.sin(angle) * ry)
-        });
+      this.graphics.lineStyle(1.5, strokeColor, 0.85);
+      if (typeof this.graphics.strokePoints === 'function') {
+        this.graphics.strokePoints(
+          [
+            { x: screen.x, y: screen.y - ry },
+            { x: screen.x + rx, y: screen.y },
+            { x: screen.x, y: screen.y + ry },
+            { x: screen.x - rx, y: screen.y }
+          ],
+          true
+        );
       }
 
-      const color =
-        enemy.archetype === 'skirmisher'
-          ? this.enemyConfig.skirmisherColor
-          : this.enemyConfig.runnerColor;
-
-      this.graphics.fillStyle(color, 0.28);
-      this.graphics.fillPoints(ellipsePoints, true);
-      this.graphics.lineStyle(1, color, 0.9);
-      this.graphics.strokePoints(ellipsePoints, true);
-
-      const body = [
-        { x: footScreen.x, y: footScreen.y - 14 },
-        { x: footScreen.x + 6, y: footScreen.y - 7 },
-        { x: footScreen.x, y: footScreen.y - 1 },
-        { x: footScreen.x - 6, y: footScreen.y - 7 }
-      ];
-      this.graphics.fillStyle(color, 0.95);
-      this.graphics.fillPoints(body, true);
-      this.graphics.lineStyle(1, 0xf8fafc, 0.95);
-      this.graphics.strokePoints(body, true);
+      const bodyHeight = isRunner ? 12 : 10;
+      const bodyWidth = isRunner ? 7 : 8;
+      this.graphics.fillStyle(fillColor, 1);
+      if (typeof this.graphics.fillPoints === 'function') {
+        this.graphics.fillPoints(
+          [
+            { x: screen.x, y: screen.y - bodyHeight - 4 },
+            { x: screen.x + bodyWidth, y: screen.y - 4 },
+            { x: screen.x, y: screen.y + 2 },
+            { x: screen.x - bodyWidth, y: screen.y - 4 }
+          ],
+          true
+        );
+      } else {
+        this.graphics.fillCircle(screen.x, screen.y - 6, Math.max(4, rx * 0.5));
+      }
     }
 
-    for (let i = 0; i < enemyProjectiles.length; i++) {
-      const shot = enemyProjectiles[i];
-      if (!shot.active) {
-        continue;
+    for (const proj of projectiles) {
+      if (!proj.active) continue;
+      const pos = resolveProjectilePosition(proj);
+      if (fogContext) {
+        const vis = evaluateEntityFogVisibility(
+          pos,
+          fogContext.focusWorld,
+          fogContext.exploredTiles,
+          this.arenaConfig,
+          circular
+        );
+        if (!vis.visible || vis.alpha <= 0) continue;
       }
-      const pt = worldToScreen(shot.worldPos, this.arenaConfig);
-      const diamond = [
-        { x: pt.x, y: pt.y - 7 },
-        { x: pt.x + 5, y: pt.y - 3 },
-        { x: pt.x, y: pt.y + 1 },
-        { x: pt.x - 5, y: pt.y - 3 }
-      ];
-      this.graphics.fillStyle(this.enemyConfig.enemyProjectileColor, 0.95);
-      this.graphics.fillPoints(diamond, true);
-      this.graphics.lineStyle(1, 0xfde047, 1);
-      this.graphics.strokePoints(diamond, true);
+
+      const screen = worldToScreen(pos, this.arenaConfig);
+      const pr = Math.max(3, (proj.radius ?? 0.2) * halfW * 0.45);
+      this.graphics.fillStyle(0xfacc15, 0.95);
+      this.graphics.fillCircle(screen.x, screen.y - 3, pr);
+      this.graphics.lineStyle(1, 0xef4444, 0.9);
+      this.graphics.strokeCircle(screen.x, screen.y - 3, pr);
     }
   }
 }

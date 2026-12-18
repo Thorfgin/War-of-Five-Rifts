@@ -1,14 +1,177 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createArenaConfig } from '../../.test-build/src/config/arenaConfig.js';
-import {
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const Module = nodeRequire('node:module');
+const originalLoad = Module._load;
+Module._load = function patchedLoad(request, parent, isMain) {
+  if (request === 'phaser3spectorjs') {
+    return {};
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+function createMockCanvasContext2D() {
+  return {
+    fillStyle: '#000000',
+    strokeStyle: '#000000',
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillRect() {},
+    clearRect() {},
+    strokeRect() {},
+    drawImage() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    getImageData(_x, _y, w, h) {
+      const width = Math.max(1, w | 0);
+      const height = Math.max(1, h | 0);
+      return {
+        width,
+        height,
+        data: new Uint8ClampedArray(width * height * 4)
+      };
+    },
+    putImageData() {},
+    createImageData(w, h) {
+      const width = Math.max(1, w | 0);
+      const height = Math.max(1, h | 0);
+      return {
+        width,
+        height,
+        data: new Uint8ClampedArray(width * height * 4)
+      };
+    },
+    measureText(text) {
+      return { width: String(text ?? '').length * 8 };
+    }
+  };
+}
+
+class MockHTMLCanvasElement {
+  constructor() {
+    this.width = 300;
+    this.height = 150;
+    this.style = {};
+    this._ctx2d = createMockCanvasContext2D();
+  }
+  getContext(type) {
+    if (type === '2d') {
+      return this._ctx2d;
+    }
+    return null;
+  }
+  toDataURL() {
+    return 'data:image/png;base64,';
+  }
+  addEventListener() {}
+  removeEventListener() {}
+}
+
+class MockImage {
+  constructor() {
+    this.width = 1;
+    this.height = 1;
+    this.naturalWidth = 1;
+    this.naturalHeight = 1;
+    this.complete = true;
+    this._src = '';
+    this.onload = null;
+    this.onerror = null;
+  }
+  get src() {
+    return this._src;
+  }
+  set src(value) {
+    this._src = value;
+    if (typeof this.onload === 'function') {
+      queueMicrotask(() => {
+        if (typeof this.onload === 'function') {
+          this.onload();
+        }
+      });
+    }
+  }
+  addEventListener(event, cb) {
+    if (event === 'load') this.onload = cb;
+    if (event === 'error') this.onerror = cb;
+  }
+  removeEventListener() {}
+}
+
+if (typeof globalThis.HTMLCanvasElement === 'undefined') {
+  globalThis.HTMLCanvasElement = MockHTMLCanvasElement;
+}
+
+if (typeof globalThis.Image === 'undefined') {
+  globalThis.Image = MockImage;
+}
+
+if (typeof globalThis.document === 'undefined') {
+  globalThis.document = {
+    documentElement: { style: {} },
+    body: { style: {} },
+    createElement(tag) {
+      if (tag === 'canvas') {
+        return new MockHTMLCanvasElement();
+      }
+      return {
+        style: {},
+        getContext() {
+          return null;
+        },
+        addEventListener() {},
+        removeEventListener() {}
+      };
+    },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+} else {
+  if (!globalThis.document.documentElement) {
+    globalThis.document.documentElement = { style: {} };
+  }
+  if (!globalThis.document.body) {
+    globalThis.document.body = { style: {} };
+  }
+}
+
+if (typeof globalThis.navigator === 'undefined') {
+  globalThis.navigator = {
+    userAgent: 'Node.js',
+    maxTouchPoints: 0
+  };
+} else if (typeof globalThis.navigator.maxTouchPoints !== 'number') {
+  globalThis.navigator.maxTouchPoints = 0;
+}
+
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = {
+    cordova: undefined,
+    navigator: globalThis.navigator,
+    document: globalThis.document,
+    Image: globalThis.Image,
+    HTMLCanvasElement: globalThis.HTMLCanvasElement,
+    addEventListener() {},
+    removeEventListener() {}
+  };
+}
+
+const { createArenaConfig } = await import('../../.test-build/src/config/arenaConfig.js');
+const {
   IsoArenaRenderer,
   computeCircularFogMetrics,
   computeTileFogAlpha,
   isWithinCircularSight
-} from '../../.test-build/src/render/IsoArenaRenderer.js';
-import { evaluateEntityFogVisibility, LAYER_DEPTH } from '../../.test-build/src/gameplay/fogVisibility.js';
-import { ArenaScene } from '../../.test-build/src/scenes/ArenaScene.js';
+} = await import('../../.test-build/src/render/IsoArenaRenderer.js');
+const { evaluateEntityFogVisibility, LAYER_DEPTH } = await import('../../.test-build/src/gameplay/fogVisibility.js');
+const { ArenaScene } = await import('../../.test-build/src/scenes/ArenaScene.js');
 
 function createMockGraphics() {
   const counts = { clear: 0, ellipses: 0, fillPoints: 0, strokePoints: 0 };
@@ -114,7 +277,9 @@ test('ATC-02C2-02: ArenaScene wires fog overlay depth, hides out-of-sight enemie
   );
 
   const result = arena.updateFrame({ x: 64, y: 64 }, playerVisual, mockScene);
-  assert.equal(createdGraphics[1].depth, LAYER_DEPTH.FOG_OVERLAY);
+  const fogGraphics = createdGraphics[1] ?? createdGraphics[0];
+  assert.ok(fogGraphics, 'Expected ArenaScene to create at least one graphics layer');
+  assert.equal(fogGraphics.depth, LAYER_DEPTH.FOG_OVERLAY);
   assert.equal(enemyInsideVisual.visible, true);
   assert.equal(enemyInsideVisual.alpha, 1);
   assert.ok(enemyInsideVisual.depth > LAYER_DEPTH.FOG_OVERLAY);

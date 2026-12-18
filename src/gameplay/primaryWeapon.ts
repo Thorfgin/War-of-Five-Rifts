@@ -166,9 +166,7 @@ export function stepPrimaryWeapon(
 }
 
 /**
- * Computes 2:1 isometric ellipse radii in tile units matching the rendered blue circle.
- * In 2:1 isometric projection, screenX = (wx - wy) * tileWidth/2, screenY = (wx + wy) * tileHeight/2.
- * A circle of radius R in screen space corresponds to rx = R * sqrt(2), ry = R * sqrt(2) * (tileWidth/tileHeight).
+ * Computes 2:1 isometric ellipse radii in tile units matching the rendered FoW circle.
  */
 export function computeIsoEllipseRadiiFromArena(
   rangeTiles: number,
@@ -298,15 +296,16 @@ export function stepProjectiles(
       ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
       : undefined);
 
-  // IMPORTANT: Do NOT double-scale if the caller already passed a pre-scaled ellipse
-  // that matches `circleRadiusTiles * clipMarginFactor`.
+  // Detect whether caller already supplied pre-scaled radii for clipMarginFactor
+  // to avoid double-scaling (which previously caused bullets to fly way past the blue ring).
+  const expectedScaledRx =
+    circleRadiusTiles !== undefined
+      ? computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
+      : undefined;
   const isAlreadyScaled =
     baseEllipse !== undefined &&
-    circleRadiusTiles !== undefined &&
-    Math.abs(
-      baseEllipse.rx -
-        computeIsoEllipseRadiiFromArena(circleRadiusTiles * clipMarginFactor, arenaConfig).rx
-    ) < 1e-4;
+    expectedScaledRx !== undefined &&
+    Math.abs(baseEllipse.rx - expectedScaledRx) < 1e-4;
 
   const effectiveClipEllipse: IsoEllipseRadii | undefined = baseEllipse
     ? isAlreadyScaled
@@ -396,8 +395,6 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
 
-      // Hard post-step guard: use the same effective ellipse as hitT, and also
-      // guard against stale/inconsistent originWorld jumps.
       if (
         playerWorld &&
         effectiveClipEllipse &&

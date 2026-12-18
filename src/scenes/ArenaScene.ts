@@ -14,7 +14,6 @@ import {
   PrimaryWeaponState,
   computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
-  scaleIsoEllipseRadii,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../gameplay/primaryWeapon.js';
@@ -30,7 +29,7 @@ import { CombatCollisionState, createCombatCollisionState } from '../gameplay/gr
 import { computeStableAimTargetWorld, resolvePointerWorldFromCamera } from '../gameplay/aimMath.js';
 import { filterEntitiesForFogVisibility } from '../gameplay/fogVisibility.js';
 import { getArenaScreenBounds, worldToScreen } from '../math/isometry.js';
-import { IsoArenaRenderer, isWithinCircularSight } from '../render/IsoArenaRenderer.js';
+import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
@@ -259,6 +258,8 @@ export class ArenaScene extends Phaser.Scene {
     const screenPos = worldToScreen(nextState.position, this.arenaConfig);
     this.cameras.main.centerOn(screenPos.x, screenPos.y);
 
+    // Sync pointer world AFTER camera centerOn so diagonal WASD movement
+    // updates the cursor's arena world coordinates without stale scroll lag.
     this.syncPointerWorld();
 
     const aimTarget = computeStableAimTargetWorld(
@@ -281,8 +282,8 @@ export class ArenaScene extends Phaser.Scene {
       sightRadiusTiles
     );
 
+    // Pass unscaled baseEllipse; stepProjectiles applies clipMarginFactor ONCE.
     const baseEllipse = computeIsoEllipseRadiiFromArena(sightRadiusTiles, this.arenaConfig);
-    const clipEllipse = scaleIsoEllipseRadii(baseEllipse, CIRCLE_CLIP_MARGIN_FACTOR);
     stepProjectiles(
       this.weaponState.pool,
       dtSeconds,
@@ -292,7 +293,8 @@ export class ArenaScene extends Phaser.Scene {
         rangeMode: this.weaponConfig.rangeMode,
         playerWorld: nextState.position,
         circleRadiusTiles: sightRadiusTiles,
-        isoEllipseRadiusTiles: clipEllipse
+        isoEllipseRadiusTiles: baseEllipse,
+        clipMarginFactor: CIRCLE_CLIP_MARGIN_FACTOR
       }
     );
 

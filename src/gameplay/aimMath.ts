@@ -10,8 +10,8 @@ export interface CameraLike {
 }
 
 /**
- * Computes pointer world coordinates consistently after camera movement.
- * Uses camera.getWorldPoint when available, otherwise falls back to scrollX/scrollY.
+ * Resolves the cursor's arena world position from screen coordinates using
+ * the active camera's transform/scroll state.
  */
 export function resolvePointerWorldFromCamera(
   pointerScreen: { x: number; y: number },
@@ -29,8 +29,9 @@ export function resolvePointerWorldFromCamera(
 }
 
 /**
- * Keeps a stable world-space aim target while moving diagonally so bullets
- * travel toward the cursor's world position without flipping when WASD reverses.
+ * Computes a stable aim target in arena world coordinates.
+ * If the cursor coincides with the player's world position, falls back to
+ * a unit offset along previousAimDirection so the aim vector never degenerates.
  */
 export function computeStableAimTargetWorld(
   playerWorld: WorldPoint,
@@ -41,9 +42,12 @@ export function computeStableAimTargetWorld(
   const dy = pointerWorld.y - playerWorld.y;
   const mag = Math.hypot(dx, dy);
   if (mag < 1e-4) {
+    const fMag = Math.hypot(previousAimDirection.x, previousAimDirection.y);
+    const fx = fMag > 1e-6 ? previousAimDirection.x / fMag : 1;
+    const fy = fMag > 1e-6 ? previousAimDirection.y / fMag : 0;
     return {
-      x: playerWorld.x + previousAimDirection.x,
-      y: playerWorld.y + previousAimDirection.y
+      x: playerWorld.x + fx,
+      y: playerWorld.y + fy
     };
   }
   return { x: pointerWorld.x, y: pointerWorld.y };

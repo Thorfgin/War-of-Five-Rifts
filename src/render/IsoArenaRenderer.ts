@@ -167,6 +167,60 @@ export class IsoArenaRenderer {
     this.lastFocusWorld = { x: config.cols * 0.5, y: config.rows * 0.5 };
   }
 
+  public setTileExplored(tileX: number, tileY: number): boolean {
+    if (tileX < 0 || tileX >= this.config.cols || tileY < 0 || tileY >= this.config.rows) {
+      return false;
+    }
+    const key = tileY * this.config.cols + tileX;
+    if (this.exploredTiles.has(key)) {
+      return false;
+    }
+    this.exploredTiles.add(key);
+    return true;
+  }
+
+  public hasTileExplored(tileX: number, tileY: number): boolean {
+    const key = tileY * this.config.cols + tileX;
+    return this.exploredTiles.has(key);
+  }
+
+  public getExploredTiles(): Set<number> {
+    return this.exploredTiles;
+  }
+
+  public getFogOverlayDepth(): number {
+    return 10;
+  }
+
+  public getEntityBaseDepth(worldX: number, worldY: number): number {
+    return 20 + worldX + worldY;
+  }
+
+  public getEntityVisibility(
+    entityWorldPos: { x: number; y: number },
+    focusWorld: { x: number; y: number } = this.lastFocusWorld
+  ): { fogState: FogState; visible: boolean; alpha: number; depth: number } {
+    const tileX = Math.max(0, Math.min(this.config.cols - 1, Math.floor(entityWorldPos.x)));
+    const tileY = Math.max(0, Math.min(this.config.rows - 1, Math.floor(entityWorldPos.y)));
+    const key = tileY * this.config.cols + tileX;
+    const depth = this.getEntityBaseDepth(entityWorldPos.x, entityWorldPos.y);
+
+    if (!this.config.circularFogOfWar) {
+      return { fogState: 'visible', visible: true, alpha: 1, depth };
+    }
+
+    const inSight =
+      this.initialized &&
+      isWithinCircularSight(tileX, tileY, focusWorld, this.config.sightRadiusTiles, 0);
+
+    if (inSight) {
+      return { fogState: 'visible', visible: true, alpha: 1, depth };
+    }
+
+    const fogState: FogState = this.exploredTiles.has(key) ? 'explored' : 'unexplored';
+    return { fogState, visible: false, alpha: 0, depth };
+  }
+
   public isInitialized(): boolean {
     return this.initialized;
   }

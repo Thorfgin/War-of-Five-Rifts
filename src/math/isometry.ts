@@ -1,71 +1,98 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
-import { IsoPoint, ScreenPoint, WorldPoint } from '../types/core.js';
 
-export function worldToIso(world: WorldPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): IsoPoint {
-  const halfW = config.tileWidth * 0.5;
-  const halfH = config.tileHeight * 0.5;
-  return {
-    isoX: (world.x - world.y) * halfW,
-    isoY: (world.x + world.y) * halfH
-  };
+export interface WorldPoint {
+  x: number;
+  y: number;
 }
 
-export function isoToWorld(iso: IsoPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): WorldPoint {
-  const halfW = config.tileWidth * 0.5;
-  const halfH = config.tileHeight * 0.5;
-  const a = iso.isoX / halfW;
-  const b = iso.isoY / halfH;
-  return {
-    x: (a + b) * 0.5,
-    y: (b - a) * 0.5
-  };
+export interface ScreenPoint {
+  x: number;
+  y: number;
 }
 
-export function worldToScreen(world: WorldPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): ScreenPoint {
-  const iso = worldToIso(world, config);
-  return {
-    x: Math.round(config.originX + iso.isoX),
-    y: Math.round(config.originY + iso.isoY)
-  };
+export interface IsoPoint {
+  isoX: number;
+  isoY: number;
+  x: number;
+  y: number;
 }
 
-export function screenToWorld(screen: ScreenPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): WorldPoint {
-  return isoToWorld(
-    {
-      isoX: screen.x - config.originX,
-      isoY: screen.y - config.originY
-    },
-    config
-  );
-}
-
-export function clampWorldToArena(point: WorldPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): WorldPoint {
-  const maxX = Math.max(0, config.cols - 0.001);
-  const maxY = Math.max(0, config.rows - 0.001);
-  return {
-    x: Math.min(maxX, Math.max(0, point.x)),
-    y: Math.min(maxY, Math.max(0, point.y))
-  };
-}
-
-export function isWithinArenaBounds(point: WorldPoint, config: ArenaConfig = DEFAULT_ARENA_CONFIG): boolean {
-  return point.x >= 0 && point.x < config.cols && point.y >= 0 && point.y < config.rows;
-}
-
-export function getArenaScreenBounds(config: ArenaConfig = DEFAULT_ARENA_CONFIG): {
+export interface ArenaScreenBounds {
   minX: number;
   maxX: number;
   minY: number;
   maxY: number;
   width: number;
   height: number;
-} {
-  const corners: WorldPoint[] = [
-    { x: 0, y: 0 },
-    { x: config.cols, y: 0 },
-    { x: 0, y: config.rows },
-    { x: config.cols, y: config.rows }
-  ].map((p) => worldToScreen(p, config));
+}
+
+export function worldToScreen(
+  world: WorldPoint,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG
+): ScreenPoint {
+  const halfW = config.tileWidth * 0.5;
+  const halfH = config.tileHeight * 0.5;
+  return {
+    x: config.originX + (world.x - world.y) * halfW,
+    y: config.originY + (world.x + world.y) * halfH
+  };
+}
+
+export function screenToWorld(
+  screen: ScreenPoint,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG
+): WorldPoint {
+  const halfW = config.tileWidth * 0.5;
+  const halfH = config.tileHeight * 0.5;
+  const dx = (screen.x - config.originX) / halfW;
+  const dy = (screen.y - config.originY) / halfH;
+  return {
+    x: (dx + dy) * 0.5,
+    y: (dy - dx) * 0.5
+  };
+}
+
+export function worldToIso(
+  world: WorldPoint,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG
+): IsoPoint {
+  const halfW = config.tileWidth * 0.5;
+  const halfH = config.tileHeight * 0.5;
+  const isoX = (world.x - world.y) * halfW;
+  const isoY = (world.x + world.y) * halfH;
+  return {
+    isoX,
+    isoY,
+    x: isoX,
+    y: isoY
+  };
+}
+
+export function isoToWorld(
+  iso: Partial<IsoPoint> & Partial<ScreenPoint>,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG
+): WorldPoint {
+  const halfW = config.tileWidth * 0.5;
+  const halfH = config.tileHeight * 0.5;
+  const ix = typeof iso.isoX === 'number' ? iso.isoX : (iso.x ?? 0);
+  const iy = typeof iso.isoY === 'number' ? iso.isoY : (iso.y ?? 0);
+  const dx = ix / halfW;
+  const dy = iy / halfH;
+  return {
+    x: (dx + dy) * 0.5,
+    y: (dy - dx) * 0.5
+  };
+}
+
+export function getArenaScreenBounds(
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG
+): ArenaScreenBounds {
+  const corners = [
+    worldToScreen({ x: 0, y: 0 }, config),
+    worldToScreen({ x: config.cols, y: 0 }, config),
+    worldToScreen({ x: config.cols, y: config.rows }, config),
+    worldToScreen({ x: 0, y: config.rows }, config)
+  ];
 
   const minX = Math.min(...corners.map((c) => c.x));
   const maxX = Math.max(...corners.map((c) => c.x));
@@ -80,4 +107,40 @@ export function getArenaScreenBounds(config: ArenaConfig = DEFAULT_ARENA_CONFIG)
     width: maxX - minX,
     height: maxY - minY
   };
+}
+
+export function isWithinArenaBounds(
+  world: WorldPoint,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG,
+  padding = 0
+): boolean {
+  const minX = padding;
+  const maxX = config.cols - padding;
+  const minY = padding;
+  const maxY = config.rows - padding;
+  return world.x >= minX && world.x <= maxX && world.y >= minY && world.y <= maxY;
+}
+
+export function clampWorldToArena(
+  world: WorldPoint,
+  config: ArenaConfig = DEFAULT_ARENA_CONFIG,
+  padding = 0
+): WorldPoint {
+  const minX = padding;
+  const maxBoundX = Math.max(minX, config.cols - padding);
+  const minY = padding;
+  const maxBoundY = Math.max(minY, config.rows - padding);
+  const eps = 0.001;
+
+  let x = Math.max(minX, Math.min(maxBoundX, world.x));
+  let y = Math.max(minY, Math.min(maxBoundY, world.y));
+
+  if (x === maxBoundX && maxBoundX > minX + eps) {
+    x = Number((maxBoundX - eps).toFixed(3));
+  }
+  if (y === maxBoundY && maxBoundY > minY + eps) {
+    y = Number((maxBoundY - eps).toFixed(3));
+  }
+
+  return { x, y };
 }

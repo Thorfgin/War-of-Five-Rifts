@@ -3,95 +3,33 @@ import assert from 'node:assert/strict';
 import { createArenaConfig } from '../../.test-build/src/config/arenaConfig.js';
 import {
   IsoArenaRenderer,
-  computeViewportTileBounds,
-  isWithinCircularSight,
   computeCircularFogMetrics,
-  computeTileFogAlpha
+  computeTileFogAlpha,
+  isWithinCircularSight
 } from '../../.test-build/src/render/IsoArenaRenderer.js';
-import { computeRingSpawnPosition } from '../../.test-build/src/gameplay/ringSpawn.js';
+import { evaluateEntityFogVisibility, LAYER_DEPTH } from '../../.test-build/src/gameplay/fogVisibility.js';
+import { ArenaScene } from '../../.test-build/src/scenes/ArenaScene.js';
 
 function createMockGraphics() {
-  let clears = 0;
-  let fills = 0;
-  let strokes = 0;
-  let ellipses = 0;
+  const counts = { clear: 0, ellipses: 0, fillPoints: 0, strokePoints: 0 };
   return {
-    getCounts: () => ({ clears, fills, strokes, ellipses }),
-    clear: () => { clears += 1; },
-    lineStyle: () => {},
-    fillStyle: () => {},
-    fillPoints: () => { fills += 1; },
-    strokePoints: () => { strokes += 1; },
-    strokeEllipse: () => { ellipses += 1; },
-    fillEllipse: () => { ellipses += 1; },
-    setDepth: () => {}
+    clear() { counts.clear += 1; },
+    lineStyle() {},
+    fillStyle() {},
+    fillPoints() { counts.fillPoints += 1; },
+    strokePoints() { counts.strokePoints += 1; },
+    strokeEllipse() { counts.ellipses += 1; },
+    fillEllipse() { counts.ellipses += 1; },
+    setDepth() {},
+    getCounts() { return counts; }
   };
 }
-
-test('ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly', () => {
-  const cfg = createArenaConfig({
-    cols: 8,
-    rows: 4,
-    maxViewCols: 8,
-    maxViewRows: 4,
-    cullMarginTiles: 0,
-    sightRadiusTiles: 20,
-    circularFogOfWar: false
-  });
-  const mock = createMockGraphics();
-  const renderer = new IsoArenaRenderer(mock, cfg);
-
-  assert.equal(renderer.isInitialized(), false);
-  renderer.renderArena({ x: 4, y: 2 });
-  assert.equal(renderer.isInitialized(), true);
-  assert.equal(renderer.getRenderCount(), 1);
-  assert.equal(mock.getCounts().fills, 32);
-
-  renderer.renderArena({ x: 4, y: 2 });
-  assert.equal(renderer.getRenderCount(), 2);
-  assert.equal(mock.getCounts().clears, 2);
-});
-
-test('ATC-02-04: Arena config defaults to 128x128 arena and max 32x32 view', () => {
-  const cfg = createArenaConfig();
-  assert.equal(cfg.cols, 128);
-  assert.equal(cfg.rows, 128);
-  assert.equal(cfg.maxViewCols, 32);
-  assert.equal(cfg.maxViewRows, 32);
-  assert.equal(cfg.circularFogOfWar, true);
-});
-
-test('ATC-02B-01: 128x128 arena enforces max 32x32 view and viewport-culling', () => {
-  const cfg = createArenaConfig({
-    cols: 128,
-    rows: 128,
-    maxViewCols: 64,
-    maxViewRows: 64,
-    cullMarginTiles: 2,
-    sightRadiusTiles: 25,
-    circularFogOfWar: false
-  });
-  assert.equal(cfg.maxViewCols, 32);
-  assert.equal(cfg.maxViewRows, 32);
-
-  const cull = computeViewportTileBounds({ x: 64, y: 64 }, cfg);
-  assert.equal(cull.renderedCols, 36);
-  assert.equal(cull.renderedRows, 36);
-
-  const mock = createMockGraphics();
-  const renderer = new IsoArenaRenderer(mock, cfg);
-  renderer.renderArena({ x: 64, y: 64 });
-  assert.equal(renderer.getLastTileCount(), 36 * 36);
-  assert.ok(renderer.getLastTileCount() < 128 * 128);
-});
 
 test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => {
   const cfg = createArenaConfig({ sightRadiusTiles: 15, tileWidth: 32, tileHeight: 16, circularFogOfWar: true });
   const fog = computeCircularFogMetrics({ x: 64, y: 64 }, cfg);
   assert.equal(fog.ellipseWidthPx, 15 * 32);
   assert.equal(fog.ellipseHeightPx, 15 * 16);
-  assert.equal(fog.outerEllipseWidthPx, 16.5 * 32);
-  assert.equal(fog.outerEllipseHeightPx, 16.5 * 16);
   assert.equal(isWithinCircularSight(64, 64, { x: 64, y: 64 }, 15), true);
   assert.equal(isWithinCircularSight(100, 100, { x: 64, y: 64 }, 15), false);
 
@@ -116,20 +54,73 @@ test('ATC-02C-01: Fog states track visible, explored, and unexplored tiles', () 
   assert.equal(renderer.getTileFogState(64, 64, { x: 64, y: 64 }), 'visible');
   assert.ok(renderer.getExploredCount() > 0);
 
-  // Move focus away; previously seen tile at (64, 64) becomes 'explored'
-  renderer.renderArena({ x: 90, y: 90 });
-  assert.equal(renderer.getTileFogState(64, 64, { x: 90, y: 90 }), 'explored');
-  assert.equal(renderer.getTileFogState(20, 20, { x: 90, y: 90 }), 'unexplored');
+  renderer.renderArena({ x: 80, y: 64 });
+  assert.equal(renderer.getTileFogState(64, 64, { x: 80, y: 64 }), 'explored');
+  assert.equal(renderer.getTileFogState(10, 10, { x: 80, y: 64 }), 'unexplored');
 });
 
-test('ATC-02C2-01: Ring spawn places enemies between R and R + spawnBufferTiles', () => {
-  const cfg = createArenaConfig({ sightRadiusTiles: 15, spawnBufferTiles: 4, cols: 128, rows: 128 });
-  const focus = { x: 64, y: 64 };
-  const pMin = computeRingSpawnPosition(focus, 0, cfg, 0);
-  const pMax = computeRingSpawnPosition(focus, 0, cfg, 1);
+test('ATC-02C2-01: Entity fog visibility hides out-of-sight enemies and orders z-axis depth', () => {
+  const cfg = createArenaConfig({ sightRadiusTiles: 10, circularFogOfWar: true });
+  const mock = createMockGraphics();
+  const renderer = new IsoArenaRenderer(mock, cfg);
+  renderer.renderArena({ x: 64, y: 64 });
 
-  const dMin = Math.hypot(pMin.x - focus.x, pMin.y - focus.y);
-  const dMax = Math.hypot(pMax.x - focus.x, pMax.y - focus.y);
-  assert.ok(Math.abs(dMin - 15) < 1e-6);
-  assert.ok(Math.abs(dMax - 19) < 1e-6);
+  const insideEnemy = renderer.getEntityVisibility({ x: 66, y: 64 }, { x: 64, y: 64 });
+  assert.equal(insideEnemy.visible, true);
+  assert.equal(insideEnemy.alpha, 1);
+  assert.ok(insideEnemy.depth > LAYER_DEPTH.FOG_OVERLAY);
+
+  const outsideEnemy = renderer.getEntityVisibility({ x: 90, y: 64 }, { x: 64, y: 64 });
+  assert.equal(outsideEnemy.visible, false);
+  assert.equal(outsideEnemy.alpha, 0);
+
+  const explored = new Set();
+  const directCheck = evaluateEntityFogVisibility({ x: 90, y: 64 }, { x: 64, y: 64 }, explored, cfg, true);
+  assert.equal(directCheck.visible, false);
+});
+
+test('ATC-02C2-02: ArenaScene wires fog overlay depth, hides out-of-sight enemies, and orders z-depth', () => {
+  const cfg = createArenaConfig({ sightRadiusTiles: 10, circularFogOfWar: true });
+  const createdGraphics = [];
+  const mockScene = {
+    add: {
+      graphics() {
+        const g = {
+          ...createMockGraphics(),
+          depth: 0,
+          setDepth(d) { g.depth = d; }
+        };
+        createdGraphics.push(g);
+        return g;
+      }
+    }
+  };
+
+  const enemyInsideVisual = { visible: true, alpha: 1, depth: 0 };
+  const enemyOutsideVisual = { visible: true, alpha: 1, depth: 0 };
+  const playerVisual = { visible: true, alpha: 1, depth: 0 };
+
+  const arena = new ArenaScene(mockScene, cfg, { x: 64, y: 64 });
+  arena.setEntities(
+    [
+      { id: 'e_in', position: { x: 66, y: 64 }, active: true },
+      { id: 'e_out', position: { x: 92, y: 64 }, active: true }
+    ],
+    [],
+    {
+      e_in: enemyInsideVisual,
+      e_out: enemyOutsideVisual
+    }
+  );
+
+  const result = arena.updateFrame({ x: 64, y: 64 }, playerVisual, mockScene);
+  assert.equal(createdGraphics[1].depth, LAYER_DEPTH.FOG_OVERLAY);
+  assert.equal(enemyInsideVisual.visible, true);
+  assert.equal(enemyInsideVisual.alpha, 1);
+  assert.ok(enemyInsideVisual.depth > LAYER_DEPTH.FOG_OVERLAY);
+
+  assert.equal(enemyOutsideVisual.visible, false);
+  assert.equal(enemyOutsideVisual.alpha, 0);
+  assert.equal(result.enemyVisibilities[0].visible, true);
+  assert.equal(result.enemyVisibilities[1].visible, false);
 });

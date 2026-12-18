@@ -28,6 +28,7 @@ import {
 import {
   applyFogOverlayLayerDepth,
   DisplayObjectLike,
+  filterEnemiesForFogRender,
   syncEntityWithFog,
   WorldEntityLike
 } from '../gameplay/arenaSceneFogSync.js';
@@ -265,7 +266,7 @@ export class ArenaScene extends Phaser.Scene {
 
     for (let i = 0; i < toSpawn; i++) {
       this.spawnCounter += 1;
-      const angle = (this.spawnCounter * 2.39996323) % (Math.PI * 2); // golden angle distribution
+      const angle = (this.spawnCounter * 2.39996323) % (Math.PI * 2);
       const candidate = clampWorldToArena(
         {
           x: playerWorld.x + Math.cos(angle) * spawnRadius,
@@ -284,16 +285,21 @@ export class ArenaScene extends Phaser.Scene {
     if (!this.enemyGraphics) return;
     this.enemyGraphics.clear();
     const enemies = this.waveState.enemyPool.getAllItems();
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i];
-      if (!e.active) continue;
+    const visibleEnemies = filterEnemiesForFogRender(
+      enemies,
+      this.arenaRenderer,
+      this.playerState.position
+    );
+
+    for (let i = 0; i < visibleEnemies.length; i++) {
+      const { enemy: e, alpha } = visibleEnemies[i];
       const screen = worldToScreen(e.worldPos, this.arenaConfig);
       const isSkirmisher = e.archetype === 'skirmisher';
       const fill = isSkirmisher ? 0x9333ea : 0x7e22ce;
       const core = isSkirmisher ? 0xd8b4fe : 0xc084fc;
-      this.enemyGraphics.fillStyle(fill, 0.9);
+      this.enemyGraphics.fillStyle(fill, 0.9 * alpha);
       this.enemyGraphics.fillEllipse(screen.x, screen.y + 4, 14, 7);
-      this.enemyGraphics.fillStyle(core, 1);
+      this.enemyGraphics.fillStyle(core, alpha);
       this.enemyGraphics.fillPoints(
         [
           { x: screen.x, y: screen.y - 12 },
@@ -456,7 +462,6 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
-    // Move player & camera first so pointer-to-world uses the current frame's camera transform
     this.playerState = nextState;
     this.arenaRenderer?.renderArena(this.playerState.position);
     const playerScreen = worldToScreen(this.playerState.position, this.arenaConfig);

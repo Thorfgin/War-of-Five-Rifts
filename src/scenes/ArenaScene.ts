@@ -21,13 +21,18 @@ import {
   EnemyWaveSystemState,
   createEnemyWaveSystemState,
   resolveCombatGroundCollisions,
-  spawnEnemy,
   stepEnemies,
   stepEnemyProjectiles
 } from '../gameplay/enemySystem.js';
 import { CombatCollisionState, createCombatCollisionState } from '../gameplay/groundCollision.js';
 import { computeStableAimTargetWorld, resolvePointerWorldFromCamera } from '../gameplay/aimMath.js';
 import { filterEntitiesForFogVisibility } from '../gameplay/fogVisibility.js';
+import {
+  DEFAULT_PROGRESSION_MODIFIERS,
+  createSpawnDirectorState,
+  seedInitialEncounter,
+  stepSpawnDirector
+} from '../gameplay/spawnDirector.js';
 import { getArenaScreenBounds, worldToScreen } from '../math/isometry.js';
 import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
@@ -66,7 +71,7 @@ export class ArenaScene extends Phaser.Scene {
   private pointerScreen = { x: 0, y: 0 };
   private pointerWorld = { x: 32, y: 16 };
   private handleContextMenu?: (event: MouseEvent) => void;
-  private spawnToggle = false;
+  private spawnDirectorState = createSpawnDirectorState();
 
   constructor() {
     super({ key: 'ArenaScene' });
@@ -114,8 +119,13 @@ export class ArenaScene extends Phaser.Scene {
     const startScreen = worldToScreen(startPos, this.arenaConfig);
     this.pointerScreen = { x: startScreen.x, y: startScreen.y };
 
-    spawnEnemy(this.waveState, 'runner', { x: 42, y: 10 }, this.arenaConfig, this.enemyConfig);
-    spawnEnemy(this.waveState, 'skirmisher', { x: 20, y: 22 }, this.arenaConfig, this.enemyConfig);
+    seedInitialEncounter(
+      this.waveState,
+      startPos,
+      this.arenaConfig,
+      this.enemyConfig,
+      this.spawnDirectorState
+    );
 
     const bounds = getArenaScreenBounds(this.arenaConfig);
     this.cameras.main.setBounds(
@@ -181,7 +191,7 @@ export class ArenaScene extends Phaser.Scene {
     this.playerRenderer?.render(state);
 
     const sightRadius = this.arenaConfig.sightRadiusTiles ?? this.weaponConfig.baseRangeTiles;
-    const circularFog = this.arenaConfig.circularFogOfWar !== false;
+    const circularFog = this.arenaConfig.circularFogOfWar;
 
     const visibleEnemies = filterEntitiesForFogVisibility(
       this.waveState.enemyPool.getAllItems(),
@@ -222,22 +232,18 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private stepWaveSpawning(dtSeconds: number): void {
-    if (this.waveState.spawnCooldownRemainingSeconds > 0) {
-      this.waveState.spawnCooldownRemainingSeconds = Math.max(
-        0,
-        this.waveState.spawnCooldownRemainingSeconds - dtSeconds
-      );
-      return;
-    }
-
-    if (this.waveState.enemyPool.getActiveCount() < WAVE_MAX_ACTIVE_ENEMIES) {
-      this.spawnToggle = !this.spawnToggle;
-      const arch = this.spawnToggle ? 'runner' : 'skirmisher';
-      const sx = this.spawnToggle ? 56 : 8;
-      const sy = this.spawnToggle ? 8 : 24;
-      spawnEnemy(this.waveState, arch, { x: sx, y: sy }, this.arenaConfig, this.enemyConfig);
-      this.waveState.spawnCooldownRemainingSeconds = WAVE_SPAWN_INTERVAL_SECONDS;
-    }
+    const spawned = stepSpawnDirector(
+      this.spawnDirectorState,
+      this.waveState,
+      this.playerState.position,
+      dtSeconds,
+      this.arenaConfig,
+      this.enemyConfig,
+      DEFAULT_PROGRESSION_MODIFIERS
+    );
+    this.waveState.spawnCooldownRemainingSeconds =
+      this.spawnDirectorState.cooldownRemainingSeconds;
+    void spawned;
   }
 
   public update(_time: number, deltaMs: number): void {

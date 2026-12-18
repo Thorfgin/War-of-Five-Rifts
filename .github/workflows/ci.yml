@@ -79,3 +79,46 @@ jobs:
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
           vercel-args: '--prod'
+
+  deploy-vercel-preview:
+    name: deploy-vercel-preview
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    environment: FiveRifts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deploy flag
+        id: flag
+        run: |
+          if [ "${{ vars.VERCEL_ACTION_DEPLOY }}" != "true" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.flag.outputs.run == 'true'
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        if: steps.flag.outputs.run == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.flag.outputs.run == 'true'
+        run: npm ci
+
+      - name: Build production bundle
+        if: steps.flag.outputs.run == 'true'
+        run: npm run build
+
+      - name: Deploy to Vercel Preview
+        if: steps.flag.outputs.run == 'true'
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}

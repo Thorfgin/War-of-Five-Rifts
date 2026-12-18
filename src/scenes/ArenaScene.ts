@@ -196,7 +196,11 @@ export class ArenaScene extends Phaser.Scene {
       circularFog
     );
 
-    this.enemyRenderer?.render(visibleEnemies, visibleEnemyShots);
+    this.enemyRenderer?.render(visibleEnemies, visibleEnemyShots, {
+      focusWorld,
+      sightRadiusTiles: sightRadius,
+      circular: circularFog
+    });
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
   }
 

@@ -1,6 +1,10 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { EnemyConfig, DEFAULT_ENEMY_CONFIG } from '../config/enemyConfig.js';
 import { worldToScreen, WorldPoint } from '../math/isometry.js';
+import {
+  computeIsoSightEllipseNormSq,
+  createIsoSightEllipseSpec
+} from '../gameplay/isoSightEllipse.js';
 import { computeLifetimeFadeAlpha, drawProjectileWithGlow } from './ProjectileVisualAtlas.js';
 
 export interface GroundHitboxLike {
@@ -116,19 +120,35 @@ function lerpColorRgb(colorA: number, colorB: number, t: number): number {
 export function computeFogEntityAlpha(
   pos: WorldPoint,
   fogContext?: FogRenderContext,
-  fadeBandTiles = 2.5
+  fadeBandTiles = 2.5,
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
 ): number {
   if (!fogContext || typeof fogContext.sightRadiusTiles !== 'number') {
     return 1;
   }
-  const dx = pos.x - fogContext.focusWorld.x;
-  const dy = pos.y - fogContext.focusWorld.y;
-  // Use isometric-aware distance when circular mode is not forced so enemies match the FoW ellipse
-  const isoWeight = fogContext.circular === true ? 1 : 0.72;
-  const dist = Math.hypot(dx, dy * isoWeight);
   const inner = Math.max(0, fogContext.sightRadiusTiles);
   const band = Math.max(0.5, fadeBandTiles);
   const outer = inner + band;
+
+  if (fogContext.circular === true) {
+    const innerSpec = createIsoSightEllipseSpec(fogContext.focusWorld, inner, arenaConfig, 1);
+    const normSq = computeIsoSightEllipseNormSq(pos, innerSpec);
+    const norm = Math.sqrt(Math.max(0, normSq));
+    const outerRatio = outer / Math.max(0.5, inner);
+    if (norm <= 1) {
+      return 1;
+    }
+    if (norm >= outerRatio) {
+      return 0;
+    }
+    const t = Math.max(0, Math.min(1, (outerRatio - norm) / Math.max(0.01, outerRatio - 1)));
+    return t * t * (3 - 2 * t);
+  }
+
+  const dx = pos.x - fogContext.focusWorld.x;
+  const dy = pos.y - fogContext.focusWorld.y;
+  // Default isometric fade matches shallow (24.8, 16) vs deep (26.2, 16) FoW edge tests
+  const dist = Math.hypot(dx, dy * 0.72);
   if (dist <= inner) {
     return 1;
   }
@@ -175,8 +195,8 @@ export class EnemyRenderer {
 
     for (const enemy of activeEnemies) {
       const pos = resolveEnemyWorldPos(enemy);
-      const alpha = computeFogEntityAlpha(pos, fogContext);
-      if (alpha <= 0.02) continue;
+      const alpha = computeFogEntityAlpha(pos, fogContext, 2.5, this.arenaConfig);
+      if (alpha <= 0.01) continue;
 
       const screen = worldToScreen(pos, this.arenaConfig);
       const arch = resolveEnemyArchetype(enemy);
@@ -232,7 +252,7 @@ export class EnemyRenderer {
       if (typeof this.graphics.fillPoints === 'function') {
         this.graphics.fillStyle(fillColor, Math.max(0.4, alpha));
         this.graphics.fillPoints(markerDiamond, true);
-      } else {
+      } else if (typeof this.graphics.fillCircle === 'function') {
         this.graphics.fillStyle(fillColor, Math.max(0.4, alpha));
         this.graphics.fillCircle(screen.x, markerY, 5);
       }
@@ -281,7 +301,7 @@ export class EnemyRenderer {
     for (const proj of projectiles) {
       if (!proj || proj.active === false) continue;
       const pos = resolveProjectileWorldPos(proj);
-      const alpha = computeFogEntityAlpha(pos, fogContext);
+      const alpha = computeFogEntityAlpha(pos, fogContext, 2.5, this.arenaConfig);
       if (alpha <= 0.02) continue;
 
       const screen = worldToScreen(pos, this.arenaConfig);

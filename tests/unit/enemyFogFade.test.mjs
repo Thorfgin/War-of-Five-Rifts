@@ -26,8 +26,6 @@ test('EnemyRenderer darkens deeper FoW enemy more strongly than shallow FoW enem
       clear() {},
       lineStyle() {},
       fillStyle(color, alpha) { calls.push([color, alpha]); },
-      fillCircle() {},
-      strokeCircle() {},
       fillPoints() {},
       strokePoints() {}
     },

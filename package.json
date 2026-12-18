@@ -9,8 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "build:test": "tsc -p tsconfig.test.json",
     "preview": "vite preview",
-    "test": "tsc -p tsconfig.test.json && node --test tests/unit/*.test.mjs",
-    "test:report": "node scripts/run-test-report.mjs"
+    "test": "npm run build:test && node --test tests/unit/*.test.mjs",
+    "test:report": "npm run build:test && node scripts/run-test-report.mjs",
+    "verify": "npm run typecheck && npm run test:report && npm run build"
   },
   "dependencies": {
     "phaser": "^3.80.1"

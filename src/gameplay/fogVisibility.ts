@@ -1,57 +1,64 @@
-import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
-import { WorldPoint } from '../math/isometry.js';
+import { isWithinCircularSight } from '../render/IsoArenaRenderer.js';
 
-export const LAYER_DEPTH = {
-  ARENA_FLOOR: 0,
-  FOG_OVERLAY: 10,
-  ENTITY_BASE: 20
-} as const;
+export interface FogFilterableEntity {
+  readonly active?: boolean;
+  readonly position?: { readonly x: number; readonly y: number };
+  readonly worldPos?: { readonly x: number; readonly y: number };
+}
 
 export interface EntityVisibilityResult {
-  fogState: 'visible' | 'explored' | 'unexplored';
-  visible: boolean;
-  alpha: number;
-  depth: number;
+  readonly visible: boolean;
+  readonly alpha: number;
+  readonly depth: number;
 }
 
-export function computeEntityDepth(worldX: number, worldY: number): number {
-  return LAYER_DEPTH.ENTITY_BASE + worldX + worldY;
+export const LAYER_DEPTH = {
+  ARENA_BASE: 0,
+  FOG_OVERLAY: 5,
+  ENEMY_PROJECTILES: 11,
+  ENEMIES: 12,
+  PLAYER_PROJECTILES: 15,
+  PLAYER: 20,
+  HUD: 50
+} as const;
+
+export function computeEntityDepth(
+  worldX: number,
+  worldY: number,
+  baseLayerDepth = 0
+): number {
+  const isoSort = (worldX + worldY) * 0.001;
+  return baseLayerDepth + Math.max(0, Math.min(0.999, isoSort));
 }
 
-export function evaluateEntityFogVisibility(
-  entityPos: WorldPoint,
-  focusWorld: WorldPoint,
-  exploredTiles: ReadonlySet<number> | null | undefined,
-  config: ArenaConfig = DEFAULT_ARENA_CONFIG,
-  circular = true
-): EntityVisibilityResult {
-  const dx = entityPos.x - focusWorld.x;
-  const dy = entityPos.y - focusWorld.y;
-  const radius = Math.max(18, config.sightRadiusTiles);
-  const inSight = circular
-    ? Math.hypot(dx, dy) <= radius
-    : Math.abs(dx) <= radius && Math.abs(dy) <= radius;
-
-  const tileX = Math.floor(entityPos.x);
-  const tileY = Math.floor(entityPos.y);
-  const tileKey = tileY * config.cols + tileX;
-  const wasExplored = Boolean(exploredTiles && exploredTiles.has(tileKey));
-
-  const depth = computeEntityDepth(entityPos.x, entityPos.y);
-
-  if (inSight) {
-    return {
-      fogState: 'visible',
-      visible: true,
-      alpha: 1,
-      depth
-    };
+/**
+ * Filters entities so enemies and enemy projectiles outside the player's
+ * circular field-of-view (Fog of War) are never rendered.
+ */
+export function filterEntitiesForFogVisibility<T extends FogFilterableEntity>(
+  entities: readonly T[],
+  focusWorld: { readonly x: number; readonly y: number },
+  sightRadiusTiles: number,
+  circularFogOfWar: boolean
+): T[] {
+  if (!circularFogOfWar) {
+    return entities.filter((e) => e.active !== false);
   }
-
-  return {
-    fogState: wasExplored ? 'explored' : 'unexplored',
-    visible: false,
-    alpha: 0,
-    depth
-  };
+  const result: T[] = [];
+  for (let i = 0; i < entities.length; i++) {
+    const entity = entities[i];
+    if (entity.active === false) {
+      continue;
+    }
+    const pos = entity.position ?? entity.worldPos;
+    if (!pos) {
+      continue;
+    }
+    const gx = Math.floor(pos.x);
+    const gy = Math.floor(pos.y);
+    if (isWithinCircularSight(gx, gy, focusWorld, sightRadiusTiles, 0)) {
+      result.push(entity);
+    }
+  }
+  return result;
 }

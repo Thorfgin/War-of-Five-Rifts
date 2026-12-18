@@ -54,6 +54,7 @@ export interface EnemyGraphicsLike {
 
 export interface FogRenderContext {
   focusWorld: WorldPoint;
+  sightRadiusTiles?: number;
   exploredTiles?: ReadonlySet<number> | null;
   circular?: boolean;
 }
@@ -95,6 +96,25 @@ export function resolveEnemyArchetype(enemy: EnemyRenderItem): string {
   return String(enemy.archetype ?? enemy.kind ?? enemy.type ?? 'runner').toLowerCase();
 }
 
+function computeFogEntityAlpha(pos: WorldPoint, fogContext?: FogRenderContext): number {
+  if (!fogContext || typeof fogContext.sightRadiusTiles !== 'number') {
+    return 1;
+  }
+  const dx = pos.x - fogContext.focusWorld.x;
+  const dy = pos.y - fogContext.focusWorld.y;
+  const dist = Math.hypot(dx, dy);
+  const inner = fogContext.sightRadiusTiles;
+  const outer = inner + 2.0;
+  if (dist <= inner) {
+    return 1;
+  }
+  if (dist >= outer) {
+    return 0;
+  }
+  const t = (outer - dist) / (outer - inner);
+  return t * t * (3 - 2 * t);
+}
+
 export class EnemyRenderer {
   private readonly graphics: EnemyGraphicsLike;
   private readonly arenaConfig: ArenaConfig;
@@ -113,7 +133,7 @@ export class EnemyRenderer {
   public render(
     enemies: ReadonlyArray<EnemyRenderItem>,
     projectiles: ReadonlyArray<EnemyProjectileRenderItem> = [],
-    _fogContext?: FogRenderContext
+    fogContext?: FogRenderContext
   ): void {
     void this.enemyConfig;
     this.graphics.clear();
@@ -131,6 +151,9 @@ export class EnemyRenderer {
 
     for (const enemy of activeEnemies) {
       const pos = resolveEnemyWorldPos(enemy);
+      const alpha = computeFogEntityAlpha(pos, fogContext);
+      if (alpha <= 0.02) continue;
+
       const screen = worldToScreen(pos, this.arenaConfig);
       const arch = resolveEnemyArchetype(enemy);
       const isRunner = arch === 'runner';
@@ -140,15 +163,16 @@ export class EnemyRenderer {
         enemy.radius ??
         enemy.groundHitbox?.radiusX ??
         enemy.groundHitbox?.radius ??
-        0.65;
-      const rx = Math.max(10, rTiles * halfW);
-      const ry = Math.max(5, rTiles * halfH);
+        0.5;
+      const rx = Math.max(8, rTiles * halfW * 0.9);
+      const ry = Math.max(4, rTiles * halfH * 0.9);
 
-      const fillColor = isFlashing ? 0xffffff : isRunner ? 0xff1e7a : 0xff7700;
-      const accentColor = isRunner ? 0xff85c0 : 0xffb74d;
+      const baseColor = isRunner ? 0xa855f7 : 0xef4444;
+      const accentColor = isRunner ? 0xc084fc : 0xf97316;
+      const fillColor = isFlashing ? 0xffffff : baseColor;
 
       if (typeof this.graphics.fillPoints === 'function') {
-        this.graphics.fillStyle(fillColor, 0.35);
+        this.graphics.fillStyle(baseColor, 0.25 * alpha);
         this.graphics.fillPoints(
           [
             { x: screen.x, y: screen.y - ry },
@@ -161,7 +185,7 @@ export class EnemyRenderer {
       }
 
       if (typeof this.graphics.strokePoints === 'function') {
-        this.graphics.lineStyle(2, accentColor, 1);
+        this.graphics.lineStyle(1.5, accentColor, 0.95 * alpha);
         this.graphics.strokePoints(
           [
             { x: screen.x, y: screen.y - ry },
@@ -173,25 +197,54 @@ export class EnemyRenderer {
         );
       }
 
-      this.graphics.fillStyle(fillColor, 1);
-      this.graphics.fillCircle(screen.x, screen.y - 8, 11);
+      const markerHalfW = 5.5;
+      const markerHalfH = 7;
+      const markerY = screen.y - 7;
 
-      this.graphics.lineStyle(2.5, 0xffffff, 1);
-      this.graphics.strokeCircle(screen.x, screen.y - 8, 11);
+      if (typeof this.graphics.fillPoints === 'function') {
+        this.graphics.fillStyle(fillColor, alpha);
+        this.graphics.fillPoints(
+          [
+            { x: screen.x, y: markerY - markerHalfH },
+            { x: screen.x + markerHalfW, y: markerY },
+            { x: screen.x, y: markerY + markerHalfH },
+            { x: screen.x - markerHalfW, y: markerY }
+          ],
+          true
+        );
+      } else {
+        this.graphics.fillStyle(fillColor, alpha);
+        this.graphics.fillCircle(screen.x, markerY, 5);
+      }
 
-      this.graphics.lineStyle(1.5, accentColor, 0.95);
-      this.graphics.strokeCircle(screen.x, screen.y - 8, 15);
+      if (typeof this.graphics.strokePoints === 'function') {
+        this.graphics.lineStyle(1.2, isFlashing ? 0xffffff : 0xf8fafc, 0.9 * alpha);
+        this.graphics.strokePoints(
+          [
+            { x: screen.x, y: markerY - markerHalfH },
+            { x: screen.x + markerHalfW, y: markerY },
+            { x: screen.x, y: markerY + markerHalfH },
+            { x: screen.x - markerHalfW, y: markerY }
+          ],
+          true
+        );
+      }
 
-      if (typeof enemy.hp === 'number' && typeof enemy.maxHp === 'number' && enemy.maxHp > 0) {
+      if (
+        typeof enemy.hp === 'number' &&
+        typeof enemy.maxHp === 'number' &&
+        enemy.maxHp > 0 &&
+        enemy.hp < enemy.maxHp
+      ) {
         const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-        const barW = 26;
-        const barH = 4;
+        const barW = 18;
+        const barH = 2.5;
         const bx = screen.x - barW * 0.5;
-        const by = screen.y - 28;
+        const by = markerY - markerHalfH - 5;
         if (typeof this.graphics.fillRect === 'function') {
-          this.graphics.fillStyle(0x050811, 0.95);
+          this.graphics.fillStyle(0x050811, 0.9 * alpha);
           this.graphics.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-          this.graphics.fillStyle(fillColor, 1);
+          this.graphics.fillStyle(fillColor, alpha);
           this.graphics.fillRect(bx, by, barW * ratio, barH);
         }
       }
@@ -200,12 +253,41 @@ export class EnemyRenderer {
     for (const proj of projectiles) {
       if (!proj || proj.active === false) continue;
       const pos = resolveProjectileWorldPos(proj);
+      const alpha = computeFogEntityAlpha(pos, fogContext);
+      if (alpha <= 0.02) continue;
+
       const screen = worldToScreen(pos, this.arenaConfig);
-      const pr = Math.max(4, (proj.radius ?? 0.25) * halfW * 0.5);
-      this.graphics.fillStyle(0xfacc15, 1);
-      this.graphics.fillCircle(screen.x, screen.y - 4, pr);
-      this.graphics.lineStyle(1.5, 0xff1e7a, 1);
-      this.graphics.strokeCircle(screen.x, screen.y - 4, pr);
+      const pr = 3.5;
+      const py = screen.y - 4;
+
+      if (typeof this.graphics.fillPoints === 'function') {
+        this.graphics.fillStyle(0xef4444, alpha);
+        this.graphics.fillPoints(
+          [
+            { x: screen.x, y: py - pr },
+            { x: screen.x + pr, y: py },
+            { x: screen.x, y: py + pr },
+            { x: screen.x - pr, y: py }
+          ],
+          true
+        );
+      } else {
+        this.graphics.fillStyle(0xef4444, alpha);
+        this.graphics.fillCircle(screen.x, py, pr);
+      }
+
+      if (typeof this.graphics.strokePoints === 'function') {
+        this.graphics.lineStyle(1.1, 0xfacc15, 0.95 * alpha);
+        this.graphics.strokePoints(
+          [
+            { x: screen.x, y: py - pr },
+            { x: screen.x + pr, y: py },
+            { x: screen.x, y: py + pr },
+            { x: screen.x - pr, y: py }
+          ],
+          true
+        );
+      }
     }
   }
 }

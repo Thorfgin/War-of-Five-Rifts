@@ -150,16 +150,28 @@ export function stepPrimaryWeapon(
   return true;
 }
 
+export interface ProjectileStepOptions {
+  readonly playerWorld?: WorldPoint;
+  readonly circleRadiusTiles?: number;
+}
+
 export function stepProjectiles(
   pool: ObjectPool<ProjectileState>,
   deltaSeconds: number,
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
-  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG
+  movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG,
+  options?: ProjectileStepOptions
 ): number {
   const clampedDt = Math.min(
     movementConfig.maxDeltaSeconds,
     Math.max(0, deltaSeconds)
   );
+
+  const playerWorld = options?.playerWorld;
+  const circleRadiusTiles =
+    typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
+      ? options.circleRadiusTiles
+      : undefined;
 
   let activeAfterStep = 0;
   const items = pool.getAllItems();
@@ -207,6 +219,18 @@ export function stepProjectiles(
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {
       pool.release(p);
       continue;
+    }
+
+    // Dynamic blue-circle boundary check relative to the player's current position
+    if (playerWorld && circleRadiusTiles !== undefined) {
+      const distFromPlayer = Math.hypot(
+        p.worldPos.x - playerWorld.x,
+        p.worldPos.y - playerWorld.y
+      );
+      if (distFromPlayer >= circleRadiusTiles) {
+        pool.release(p);
+        continue;
+      }
     }
 
     p.groundHitbox.cx = p.worldPos.x;

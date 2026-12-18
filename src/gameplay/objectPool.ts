@@ -1,5 +1,6 @@
 export interface PoolableItem {
   active: boolean;
+  reset?: () => void;
 }
 
 export interface PoolTelemetry {
@@ -22,7 +23,13 @@ export class ObjectPool<T extends PoolableItem> {
   private exhaustionCount = 0;
   private cursor = 0;
 
-  constructor(capacity: number, factory: () => T, resetFn: (item: T) => void) {
+  constructor(
+    capacity: number,
+    factory: () => T,
+    resetFn: (item: T) => void = (item) => {
+      item.reset?.();
+    }
+  ) {
     const safeCapacity = Math.max(1, Math.floor(capacity));
     this.resetFn = resetFn;
     this.items = new Array<T>(safeCapacity);

@@ -254,6 +254,20 @@ export function computeEllipseExitHitT(
   return Math.max(0, Math.min(1, t));
 }
 
+/**
+ * Checks whether a projectile's displacement vector (velocity) moves away from
+ * the player's current center while already outside the sight ellipse.
+ */
+function isMovingAwayFromPlayer(
+  worldPos: WorldPoint,
+  velocity: WorldPoint,
+  playerWorld: WorldPoint
+): boolean {
+  const rx = worldPos.x - playerWorld.x;
+  const ry = worldPos.y - playerWorld.y;
+  return rx * velocity.x + ry * velocity.y > 0;
+}
+
 export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
@@ -360,9 +374,6 @@ export function stepProjectiles(
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
     } else {
-      // In circle_clip mode, enforce maxRangeTiles via traveledDistanceTiles
-      // (do NOT clamp by distFromOrigin when player moves diagonally away from origin,
-      // as ATC-06B-R2 tests a single projectile stepping across the ellipse boundary).
       const remainingByTravel = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
       if (remainingByTravel <= 1e-6) {
         pool.release(p);
@@ -386,6 +397,20 @@ export function stepProjectiles(
         x: p.worldPos.x + clampedDx,
         y: p.worldPos.y + clampedDy
       };
+
+      // When the player moves along W/S while aiming in the opposite quadrant
+      // (9-12h + S, or 3-6h + W), a projectile already past the ellipse can
+      // stay "outside" on subsequent frames. Recycle immediately if it is
+      // outside the clip ellipse and moving away from the player.
+      if (
+        playerWorld &&
+        effectiveClipEllipse &&
+        isOutsidePlayerCircle(p.worldPos, playerWorld, effectiveCircleRadius ?? 0, effectiveClipEllipse) &&
+        isMovingAwayFromPlayer(p.worldPos, p.velocity, playerWorld)
+      ) {
+        pool.release(p);
+        continue;
+      }
 
       // Anchor ellipse clipping to playerWorld (primary FoW boundary)
       if (playerWorld && effectiveClipEllipse) {

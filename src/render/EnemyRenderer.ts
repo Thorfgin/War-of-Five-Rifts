@@ -1,7 +1,7 @@
 import { ArenaConfig, DEFAULT_ARENA_CONFIG } from '../config/arenaConfig.js';
 import { EnemyConfig, DEFAULT_ENEMY_CONFIG } from '../config/enemyConfig.js';
 import { worldToScreen, WorldPoint } from '../math/isometry.js';
-import { computeLifetimeFadeAlpha } from './ProjectileVisualAtlas.js';
+import { computeLifetimeFadeAlpha, drawProjectileWithGlow } from './ProjectileVisualAtlas.js';
 
 export interface GroundHitboxLike {
   x?: number;
@@ -266,38 +266,15 @@ export class EnemyRenderer {
         proj.maxLifeSeconds > 0
           ? computeLifetimeFadeAlpha(proj.remainingLifeSeconds, proj.maxLifeSeconds)
           : 1;
-      const projAlpha = alpha * lifeFade;
-      const pr = 3.5 * (0.65 + 0.35 * lifeFade);
       const py = screen.y - 4;
-
-      if (typeof this.graphics.fillPoints === 'function') {
-        this.graphics.fillStyle(0xef4444, projAlpha);
-        this.graphics.fillPoints(
-          [
-            { x: screen.x, y: py - pr },
-            { x: screen.x + pr, y: py },
-            { x: screen.x, y: py + pr },
-            { x: screen.x - pr, y: py }
-          ],
-          true
-        );
-      } else {
-        this.graphics.fillStyle(0xef4444, projAlpha);
-        this.graphics.fillCircle(screen.x, py, pr);
-      }
-
-      if (typeof this.graphics.strokePoints === 'function') {
-        this.graphics.lineStyle(1.1, 0xfacc15, 0.95 * projAlpha);
-        this.graphics.strokePoints(
-          [
-            { x: screen.x, y: py - pr },
-            { x: screen.x + pr, y: py },
-            { x: screen.x, y: py + pr },
-            { x: screen.x - pr, y: py }
-          ],
-          true
-        );
-      }
+      drawProjectileWithGlow(
+        this.graphics,
+        screen.x,
+        py,
+        'enemy_skirmisher',
+        alpha,
+        lifeFade
+      );
     }
   }
 }

@@ -157,6 +157,7 @@ export function applyPlayerKnockback(
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
   movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG
 ): void {
+  void movementConfig;
   const safeDt = Math.max(0, dtSeconds);
   syncInvulnTimers(collisionState);
   if (collisionState.playerInvulnRemainingSeconds > 0) {

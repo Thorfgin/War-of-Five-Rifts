@@ -7,7 +7,7 @@ import {
   WeaponConfig
 } from '../config/weaponConfig.js';
 import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
-import { isWithinArenaBounds } from '../math/isometry.js';
+import { isWithinArenaBounds, worldToScreen } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
 
 export interface IsoEllipseRadii {
@@ -163,11 +163,6 @@ export function stepPrimaryWeapon(
   return true;
 }
 
-/**
- * Computes 2:1 isometric ellipse radii in tile units matching the rendered blue circle.
- * In 2:1 isometric projection, screenX = (wx - wy) * tileWidth/2, screenY = (wx + wy) * tileHeight/2.
- * A circle of radius R in screen space corresponds to rx = R * sqrt(2), ry = R * sqrt(2) * (tileWidth/tileHeight).
- */
 export function computeIsoEllipseRadiiFromArena(
   rangeTiles: number,
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
@@ -241,6 +236,26 @@ export function computeEllipseExitHitT(
   const disc = Math.max(0, b * b - 4 * a * c);
   const t = (-b + Math.sqrt(disc)) / (2 * a);
   return Math.max(0, Math.min(1, t));
+}
+
+/**
+ * Screen-space ellipse exit test matching the rendered blue sight/range circle.
+ * Uses worldToScreen() with 2:1 aspect (screenRx = circleRadiusTiles * tileWidth * 0.5,
+ * screenRy = circleRadiusTiles * tileHeight * 0.5).
+ */
+export function isOutsideScreenRangeEllipse(
+  projectileWorld: WorldPoint,
+  playerWorld: WorldPoint,
+  circleRadiusTiles: number,
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
+): boolean {
+  const pScreen = worldToScreen(projectileWorld, arenaConfig);
+  const cScreen = worldToScreen(playerWorld, arenaConfig);
+  const rx = Math.max(1, circleRadiusTiles * arenaConfig.tileWidth * 0.5);
+  const ry = Math.max(1, circleRadiusTiles * arenaConfig.tileHeight * 0.5);
+  const nx = (pScreen.x - cScreen.x) / rx;
+  const ny = (pScreen.y - cScreen.y) / ry;
+  return nx * nx + ny * ny >= 1;
 }
 
 export interface ProjectileStepOptions {
@@ -328,19 +343,18 @@ export function stepProjectiles(
       p.traveledDistanceTiles += stepDist;
     } else {
       if (playerWorld && fogRadiusTiles !== undefined) {
-        const fogEllipse = computeIsoEllipseRadiiFromArena(fogRadiusTiles, arenaConfig);
-        const fogHitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, fogEllipse);
-        if (fogHitT !== null) {
-          p.worldPos.x = p.prevWorldPos.x + stepDx * fogHitT;
-          p.worldPos.y = p.prevWorldPos.y + stepDy * fogHitT;
-          p.groundHitbox.cx = p.worldPos.x;
-          p.groundHitbox.cy = p.worldPos.y;
+        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, fogRadiusTiles, arenaConfig)) {
           pool.release(p);
           continue;
         }
       }
 
-      if (playerWorld && ellipse) {
+      if (playerWorld && circleRadiusTiles !== undefined) {
+        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, circleRadiusTiles, arenaConfig)) {
+          pool.release(p);
+          continue;
+        }
+      } else if (playerWorld && ellipse) {
         const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, ellipse);
         if (hitT !== null) {
           p.worldPos.x = p.prevWorldPos.x + stepDx * hitT;
@@ -356,12 +370,6 @@ export function stepProjectiles(
       p.worldPos.x = candidateEnd.x;
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
-
-      // Hard post-step guard in case player moved rapidly onto the projectile
-      if (playerWorld && ellipse && isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles ?? 0, ellipse)) {
-        pool.release(p);
-        continue;
-      }
     }
 
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {

@@ -8,6 +8,7 @@ import {
   computeEllipseExitHitT,
   computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
+  isOutsideScreenRangeEllipse,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../../.test-build/src/gameplay/primaryWeapon.js';
@@ -25,7 +26,7 @@ test('ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180
   assert.ok(tReverse !== null && Math.abs(tReverse - 0.5) < 1e-6);
 });
 
-test('ATC-06B-R2: circle_clip clamps and recycles projectiles symmetrically on ellipse boundary', () => {
+test('ATC-06B-R2: circle_clip recycles projectiles when crossing the rendered screen ellipse', () => {
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
@@ -39,14 +40,13 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles symmetrically on e
 
   const active = stepProjectiles(
     state.pool,
-    0.75,
+    1.2,
     DEFAULT_ARENA_CONFIG,
     { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
     {
       rangeMode: 'circle_clip',
       playerWorld: { x: 20, y: 20 },
-      circleRadiusTiles: 10,
-      isoEllipseRadiusTiles: { rx: 10, ry: 5 }
+      circleRadiusTiles: 10
     }
   );
   assert.equal(active, 0);
@@ -85,8 +85,10 @@ test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling',
   );
 });
 
-test('ATC-06B-R4: computeIsoEllipseRadiiFromArena produces 2:1 isometric ellipse radii', () => {
+test('ATC-06B-R4: computeIsoEllipseRadiiFromArena and isOutsideScreenRangeEllipse stay consistent', () => {
   const radii = computeIsoEllipseRadiiFromArena(12, DEFAULT_ARENA_CONFIG);
   assert.ok(radii.rx > radii.ry);
   assert.ok(Math.abs(radii.rx / radii.ry - 2) < 1e-6);
+  assert.equal(isOutsideScreenRangeEllipse({ x: 20, y: 20 }, { x: 20, y: 20 }, 12, DEFAULT_ARENA_CONFIG), false);
+  assert.equal(isOutsideScreenRangeEllipse({ x: 60, y: 60 }, { x: 20, y: 20 }, 12, DEFAULT_ARENA_CONFIG), true);
 });

@@ -153,6 +153,17 @@ export function stepPrimaryWeapon(
 export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
+  /**
+   * Optional 2:1 isometric ellipse radii in tile units (radiusX along iso-X, radiusY along iso-Y).
+   * When provided, boundary checks match the rendered isometric ellipse around playerWorld.
+   */
+  readonly isoEllipseRadiusTiles?: {
+    readonly rx: number;
+    readonly ry: number;
+  };
+  /**
+   * @deprecated Prefer isoEllipseRadiusTiles for 2:1 isometric rendering.
+   */
   readonly isoAspectRatio?: number;
 }
 
@@ -160,11 +171,24 @@ export function isOutsidePlayerCircle(
   projectileWorld: WorldPoint,
   playerWorld: WorldPoint,
   circleRadiusTiles: number,
-  isoAspectRatio = 1
+  isoAspectRatioOrEllipse?: number | { readonly rx: number; readonly ry: number }
 ): boolean {
   const dx = projectileWorld.x - playerWorld.x;
-  const dy = (projectileWorld.y - playerWorld.y) * isoAspectRatio;
-  return Math.hypot(dx, dy) >= circleRadiusTiles;
+  const dy = projectileWorld.y - playerWorld.y;
+
+  if (typeof isoAspectRatioOrEllipse === 'object' && isoAspectRatioOrEllipse !== null) {
+    const rx = Math.max(1e-6, isoAspectRatioOrEllipse.rx);
+    const ry = Math.max(1e-6, isoAspectRatioOrEllipse.ry);
+    const normX = dx / rx;
+    const normY = dy / ry;
+    return normX * normX + normY * normY >= 1;
+  }
+
+  const ratio =
+    typeof isoAspectRatioOrEllipse === 'number' && isoAspectRatioOrEllipse > 0
+      ? isoAspectRatioOrEllipse
+      : 1;
+  return Math.hypot(dx, dy * ratio) >= circleRadiusTiles;
 }
 
 export function stepProjectiles(
@@ -184,6 +208,7 @@ export function stepProjectiles(
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
       : undefined;
+  const ellipse = options?.isoEllipseRadiusTiles;
   const isoAspectRatio =
     typeof options?.isoAspectRatio === 'number' && options.isoAspectRatio > 0
       ? options.isoAspectRatio
@@ -211,7 +236,7 @@ export function stepProjectiles(
     const stepDy = p.velocity.y * clampedDt;
     const stepDist = Math.hypot(stepDx, stepDy);
 
-    const useCircleBounds = Boolean(playerWorld && circleRadiusTiles !== undefined);
+    const useCircleBounds = Boolean(playerWorld && (ellipse || circleRadiusTiles !== undefined));
     if (!useCircleBounds) {
       const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
       if (remainingRange <= 1e-6) {
@@ -239,8 +264,9 @@ export function stepProjectiles(
       continue;
     }
 
-    if (useCircleBounds && playerWorld && circleRadiusTiles !== undefined) {
-      if (isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles, isoAspectRatio)) {
+    if (useCircleBounds && playerWorld) {
+      const boundsSpec = ellipse ?? circleRadiusTiles ?? 0;
+      if (isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles ?? 0, boundsSpec)) {
         pool.release(p);
         continue;
       }

@@ -71,6 +71,10 @@ jobs:
         if: steps.flag.outputs.run == 'true'
         run: npm run build
 
+      - name: Remove stale .vercel directory if present
+        if: steps.flag.outputs.run == 'true'
+        run: rm -rf .vercel
+
       - name: Deploy to Vercel Production
         if: steps.flag.outputs.run == 'true'
         uses: amondnet/vercel-action@v25
@@ -114,6 +118,10 @@ jobs:
       - name: Build production bundle
         if: steps.flag.outputs.run == 'true'
         run: npm run build
+
+      - name: Remove stale .vercel directory if present
+        if: steps.flag.outputs.run == 'true'
+        run: rm -rf .vercel
 
       - name: Deploy to Vercel Preview
         if: steps.flag.outputs.run == 'true'

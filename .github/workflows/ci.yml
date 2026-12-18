@@ -2,21 +2,22 @@ name: CI — War of Five Rifts
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
   pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:
+    branches:
+      - main
 
 jobs:
   test-and-build:
+    name: test-and-build
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
@@ -24,16 +25,43 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run unit tests & generate report
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Run unit tests and report
         run: npm run test:report
 
-      - name: Upload test report artifact
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-report
-          path: test-report.md
-          if-no-files-found: ignore
-
-      - name: Typecheck and production build
+      - name: Build production bundle
         run: npm run build
+
+  deploy-vercel:
+    name: deploy-vercel
+    needs: test-and-build
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.VERCEL_ACTION_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Deploy to Vercel Production
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          vercel-args: '--prod'

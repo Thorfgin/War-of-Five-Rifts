@@ -10,7 +10,7 @@ import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
 import { isWithinArenaBounds } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
 
-export const CIRCLE_CLIP_MARGIN_FACTOR = 1.1;
+export const CIRCLE_CLIP_MARGIN_FACTOR = 1.045;
 
 export interface IsoEllipseRadii {
   readonly rx: number;

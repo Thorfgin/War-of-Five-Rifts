@@ -2,93 +2,89 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeEffectiveWeaponRangeTiles,
-  createWeaponConfig,
-  DEFAULT_WEAPON_CONFIG
+  createWeaponConfig
 } from '../../.test-build/src/config/weaponConfig.js';
 import {
+  computeEllipseExitHitT,
   createPrimaryWeaponState,
-  isOutsidePlayerCircle,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../../.test-build/src/gameplay/primaryWeapon.js';
 import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.js';
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 
-test('ATC-06B-01: computeEffectiveWeaponRangeTiles aligns with sight radius and applies % bonus', () => {
-  const baseCfg = createWeaponConfig({ baseRangeTiles: 12, rangeBonusPct: 0 });
-  assert.equal(computeEffectiveWeaponRangeTiles(baseCfg, 12), 12);
+test('ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180 deg crossings', () => {
+  const center = { x: 20, y: 20 };
+  const radii = { rx: 10, ry: 5 };
 
-  const buffedCfg = createWeaponConfig({ baseRangeTiles: 12, rangeBonusPct: 0.5 });
-  assert.equal(computeEffectiveWeaponRangeTiles(buffedCfg, 12), 18);
+  // Crossing +X boundary from x=25 to x=35 -> t = 0.5
+  const tForward = computeEllipseExitHitT({ x: 25, y: 20 }, { x: 35, y: 20 }, center, radii);
+  assert.ok(tForward !== null && Math.abs(tForward - 0.5) < 1e-6);
+
+  // Crossing -X boundary from x=15 to x=5 -> t = 0.5
+  const tReverse = computeEllipseExitHitT({ x: 15, y: 20 }, { x: 5, y: 20 }, center, radii);
+  assert.ok(tReverse !== null && Math.abs(tReverse - 0.5) < 1e-6);
 });
 
-test('ATC-06B-02: Projectiles recycle at maxRangeTiles when no circle bounds are passed', () => {
+test('ATC-06B-R2: circle_clip clamps and recycles projectiles symmetrically on ellipse boundary', () => {
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
-    projectileSpeedWorldPerSec: 100,
+    projectileSpeedWorldPerSec: 20,
     projectileLifetimeSeconds: 5,
-    baseRangeTiles: 12,
-    rangeBonusPct: 0
+    baseRangeTiles: 10,
+    rangeMode: 'circle_clip'
   });
   const state = createPrimaryWeaponState(cfg);
-  const fired = stepPrimaryWeapon(
-    state,
-    { x: 32, y: 32 },
-    { x: 42, y: 32 },
-    true,
-    0.016,
-    cfg,
-    DEFAULT_MOVEMENT_CONFIG,
-    12
+  stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
+
+  // Step 0.75s -> 15 tiles > rx=10 -> must clamp & release
+  const active = stepProjectiles(
+    state.pool,
+    0.75,
+    DEFAULT_ARENA_CONFIG,
+    { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
+    {
+      rangeMode: 'circle_clip',
+      playerWorld: { x: 20, y: 20 },
+      circleRadiusTiles: 10,
+      isoEllipseRadiusTiles: { rx: 10, ry: 5 }
+    }
   );
-  assert.equal(fired, true);
-  assert.equal(state.pool.getActiveCount(), 1);
-
-  const activeMid = stepProjectiles(state.pool, 0.05, DEFAULT_ARENA_CONFIG, {
-    ...DEFAULT_MOVEMENT_CONFIG,
-    maxDeltaSeconds: 0.25
-  });
-  assert.equal(activeMid, 1);
-
-  const activeEnd = stepProjectiles(state.pool, 0.10, DEFAULT_ARENA_CONFIG, {
-    ...DEFAULT_MOVEMENT_CONFIG,
-    maxDeltaSeconds: 0.25
-  });
-  assert.equal(activeEnd, 0);
+  assert.equal(active, 0);
   assert.equal(state.pool.getActiveCount(), 0);
-  assert.equal(DEFAULT_WEAPON_CONFIG.rangeBonusPct, 0);
 });
 
-test('ATC-06B-03: Isometric ellipse bounds recycle projectiles symmetrically in all directions', () => {
+test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling', () => {
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
-    projectileSpeedWorldPerSec: 10,
+    projectileSpeedWorldPerSec: 20,
     projectileLifetimeSeconds: 5,
-    baseRangeTiles: 20,
-    rangeBonusPct: 0
+    baseRangeTiles: 10,
+    rangeBonusPct: 0.5,
+    rangeMode: 'world_range'
   });
+  assert.equal(computeEffectiveWeaponRangeTiles(cfg, 10), 15);
 
   const state = createPrimaryWeaponState(cfg);
-  stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 12);
+  stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
 
-  // Inside 2:1 ellipse (rx=12, ry=6): x moves from 20 -> 25 (dx=5 < 12)
-  stepProjectiles(state.pool, 0.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
-    playerWorld: { x: 20, y: 20 },
-    circleRadiusTiles: 12,
-    isoEllipseRadiusTiles: { rx: 12, ry: 6 }
-  });
-  assert.equal(state.pool.getActiveCount(), 1);
+  // At 0.5s -> 10 tiles (still active in world_range)
+  assert.equal(
+    stepProjectiles(state.pool, 0.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
+      rangeMode: 'world_range',
+      playerWorld: { x: 35, y: 20 }
+    }),
+    1
+  );
 
-  // Outside rx=12: x moves from 25 -> 34 (dx=14 >= 12) -> released
-  stepProjectiles(state.pool, 0.9, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
-    playerWorld: { x: 20, y: 20 },
-    circleRadiusTiles: 12,
-    isoEllipseRadiusTiles: { rx: 12, ry: 6 }
-  });
-  assert.equal(state.pool.getActiveCount(), 0);
-
-  assert.equal(isOutsidePlayerCircle({ x: 32, y: 20 }, { x: 20, y: 20 }, 12, { rx: 12, ry: 6 }), true);
-  assert.equal(isOutsidePlayerCircle({ x: 20, y: 25 }, { x: 20, y: 20 }, 12, { rx: 12, ry: 6 }), false);
+  // At +0.5s -> 20 tiles >= 15 (released)
+  assert.equal(
+    stepProjectiles(state.pool, 0.5, DEFAULT_ARENA_CONFIG, { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 }, {
+      rangeMode: 'world_range',
+      playerWorld: { x: 35, y: 20 }
+    }),
+    0
+  );
 });

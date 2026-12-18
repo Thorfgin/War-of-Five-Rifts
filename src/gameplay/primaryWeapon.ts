@@ -3,11 +3,24 @@ import { DEFAULT_MOVEMENT_CONFIG, MovementConfig } from '../config/movementConfi
 import {
   computeEffectiveWeaponRangeTiles,
   DEFAULT_WEAPON_CONFIG,
+  RangeMode,
   WeaponConfig
 } from '../config/weaponConfig.js';
 import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
 import { isWithinArenaBounds } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
+
+export interface IsoEllipseRadii {
+  readonly rx: number;
+  readonly ry: number;
+}
+
+export interface RangeContract {
+  readonly mode: RangeMode;
+  readonly playerWorld?: WorldPoint;
+  readonly circleRadiusTiles?: number;
+  readonly isoEllipseRadiusTiles?: IsoEllipseRadii;
+}
 
 export class ProjectileState implements Poolable {
   public active = false;
@@ -150,28 +163,11 @@ export function stepPrimaryWeapon(
   return true;
 }
 
-export interface ProjectileStepOptions {
-  readonly playerWorld?: WorldPoint;
-  readonly circleRadiusTiles?: number;
-  /**
-   * Optional 2:1 isometric ellipse radii in tile units (radiusX along iso-X, radiusY along iso-Y).
-   * When provided, boundary checks match the rendered isometric ellipse around playerWorld.
-   */
-  readonly isoEllipseRadiusTiles?: {
-    readonly rx: number;
-    readonly ry: number;
-  };
-  /**
-   * @deprecated Prefer isoEllipseRadiusTiles for 2:1 isometric rendering.
-   */
-  readonly isoAspectRatio?: number;
-}
-
 export function isOutsidePlayerCircle(
   projectileWorld: WorldPoint,
   playerWorld: WorldPoint,
   circleRadiusTiles: number,
-  isoAspectRatioOrEllipse?: number | { readonly rx: number; readonly ry: number }
+  isoAspectRatioOrEllipse?: number | IsoEllipseRadii
 ): boolean {
   const dx = projectileWorld.x - playerWorld.x;
   const dy = projectileWorld.y - playerWorld.y;
@@ -191,6 +187,60 @@ export function isOutsidePlayerCircle(
   return Math.hypot(dx, dy * ratio) >= circleRadiusTiles;
 }
 
+/**
+ * Computes the earliest hit fraction t in [0, 1] where segment P(t) = start + t*(end - start)
+ * crosses the isometric ellipse around center with radii (rx, ry).
+ * Returns null if the segment does not exit the ellipse.
+ */
+export function computeEllipseExitHitT(
+  start: WorldPoint,
+  end: WorldPoint,
+  center: WorldPoint,
+  radii: IsoEllipseRadii
+): number | null {
+  const rx = Math.max(1e-6, radii.rx);
+  const ry = Math.max(1e-6, radii.ry);
+
+  const sx = (start.x - center.x) / rx;
+  const sy = (start.y - center.y) / ry;
+  const ex = (end.x - center.x) / rx;
+  const ey = (end.y - center.y) / ry;
+
+  const sNorm2 = sx * sx + sy * sy;
+  const eNorm2 = ex * ex + ey * ey;
+
+  if (sNorm2 >= 1) {
+    return 0;
+  }
+  if (eNorm2 < 1) {
+    return null;
+  }
+
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const a = dx * dx + dy * dy;
+  if (a <= 1e-12) {
+    return 1;
+  }
+
+  const b = 2 * (sx * dx + sy * dy);
+  const c = sNorm2 - 1;
+  const disc = Math.max(0, b * b - 4 * a * c);
+  const t = (-b + Math.sqrt(disc)) / (2 * a);
+  return Math.max(0, Math.min(1, t));
+}
+
+export interface ProjectileStepOptions {
+  readonly playerWorld?: WorldPoint;
+  readonly circleRadiusTiles?: number;
+  readonly isoEllipseRadiusTiles?: IsoEllipseRadii;
+  readonly rangeMode?: RangeMode;
+  /**
+   * @deprecated Prefer isoEllipseRadiusTiles for 2:1 isometric rendering.
+   */
+  readonly isoAspectRatio?: number;
+}
+
 export function stepProjectiles(
   pool: ObjectPool<ProjectileState>,
   deltaSeconds: number,
@@ -203,16 +253,17 @@ export function stepProjectiles(
     Math.max(0, deltaSeconds)
   );
 
+  const mode: RangeMode = options?.rangeMode ?? DEFAULT_WEAPON_CONFIG.rangeMode;
   const playerWorld = options?.playerWorld;
   const circleRadiusTiles =
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
       : undefined;
-  const ellipse = options?.isoEllipseRadiusTiles;
-  const isoAspectRatio =
-    typeof options?.isoAspectRatio === 'number' && options.isoAspectRatio > 0
-      ? options.isoAspectRatio
-      : 1;
+  const ellipse: IsoEllipseRadii | undefined =
+    options?.isoEllipseRadiusTiles ??
+    (circleRadiusTiles !== undefined
+      ? { rx: circleRadiusTiles, ry: circleRadiusTiles }
+      : undefined);
 
   let activeAfterStep = 0;
   const items = pool.getAllItems();
@@ -236,8 +287,7 @@ export function stepProjectiles(
     const stepDy = p.velocity.y * clampedDt;
     const stepDist = Math.hypot(stepDx, stepDy);
 
-    const useCircleBounds = Boolean(playerWorld && (ellipse || circleRadiusTiles !== undefined));
-    if (!useCircleBounds) {
+    if (mode === 'world_range') {
       const remainingRange = Math.max(0, p.maxRangeTiles - p.traveledDistanceTiles);
       if (remainingRange <= 1e-6) {
         pool.release(p);
@@ -253,23 +303,37 @@ export function stepProjectiles(
         pool.release(p);
         continue;
       }
-    }
+      p.worldPos.x += stepDx;
+      p.worldPos.y += stepDy;
+      p.traveledDistanceTiles += stepDist;
+    } else {
+      // circle_clip contract: swept segment test against shared isometric ellipse around playerWorld
+      const candidateEnd: WorldPoint = {
+        x: p.worldPos.x + stepDx,
+        y: p.worldPos.y + stepDy
+      };
 
-    p.worldPos.x += stepDx;
-    p.worldPos.y += stepDy;
-    p.traveledDistanceTiles += stepDist;
+      if (playerWorld && ellipse) {
+        const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, ellipse);
+        if (hitT !== null) {
+          p.worldPos.x = p.prevWorldPos.x + stepDx * hitT;
+          p.worldPos.y = p.prevWorldPos.y + stepDy * hitT;
+          p.traveledDistanceTiles += stepDist * hitT;
+          p.groundHitbox.cx = p.worldPos.x;
+          p.groundHitbox.cy = p.worldPos.y;
+          pool.release(p);
+          continue;
+        }
+      }
+
+      p.worldPos.x = candidateEnd.x;
+      p.worldPos.y = candidateEnd.y;
+      p.traveledDistanceTiles += stepDist;
+    }
 
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {
       pool.release(p);
       continue;
-    }
-
-    if (useCircleBounds && playerWorld) {
-      const boundsSpec = ellipse ?? circleRadiusTiles ?? 0;
-      if (isOutsidePlayerCircle(p.worldPos, playerWorld, circleRadiusTiles ?? 0, boundsSpec)) {
-        pool.release(p);
-        continue;
-      }
     }
 
     p.groundHitbox.cx = p.worldPos.x;

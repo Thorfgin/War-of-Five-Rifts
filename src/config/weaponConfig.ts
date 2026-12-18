@@ -1,3 +1,5 @@
+export type RangeMode = 'world_range' | 'circle_clip';
+
 export interface WeaponConfig {
   readonly poolCapacity: number;
   readonly fireCooldownSeconds: number;
@@ -9,6 +11,7 @@ export interface WeaponConfig {
   readonly projectileCoreColor: number;
   readonly baseRangeTiles: number;
   readonly rangeBonusPct: number;
+  readonly rangeMode: RangeMode;
 }
 
 export const DEFAULT_WEAPON_CONFIG: WeaponConfig = {
@@ -21,7 +24,8 @@ export const DEFAULT_WEAPON_CONFIG: WeaponConfig = {
   projectileColor: 0xf97316,
   projectileCoreColor: 0xfef08a,
   baseRangeTiles: 12,
-  rangeBonusPct: 0
+  rangeBonusPct: 0,
+  rangeMode: 'circle_clip'
 };
 
 export function createWeaponConfig(overrides?: Partial<WeaponConfig>): WeaponConfig {
@@ -32,7 +36,8 @@ export function createWeaponConfig(overrides?: Partial<WeaponConfig>): WeaponCon
   return {
     ...merged,
     baseRangeTiles: Math.max(0.5, merged.baseRangeTiles),
-    rangeBonusPct: Math.max(-0.9, merged.rangeBonusPct)
+    rangeBonusPct: Math.max(-0.9, merged.rangeBonusPct),
+    rangeMode: merged.rangeMode === 'world_range' ? 'world_range' : 'circle_clip'
   };
 }
 

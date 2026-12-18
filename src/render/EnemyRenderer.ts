@@ -102,7 +102,7 @@ export function resolveEnemyArchetype(enemy: EnemyRenderItem): string {
 export function computeFogEntityAlpha(
   pos: WorldPoint,
   fogContext?: FogRenderContext,
-  fadeBandTiles = 3.0
+  fadeBandTiles = 1.5
 ): number {
   if (!fogContext || typeof fogContext.sightRadiusTiles !== 'number') {
     return 1;
@@ -110,8 +110,8 @@ export function computeFogEntityAlpha(
   const dx = pos.x - fogContext.focusWorld.x;
   const dy = pos.y - fogContext.focusWorld.y;
   const dist = Math.hypot(dx, dy);
-  const inner = fogContext.sightRadiusTiles;
-  const band = Math.max(0.25, fadeBandTiles);
+  const inner = Math.max(0, fogContext.sightRadiusTiles);
+  const band = Math.max(0.5, fadeBandTiles);
   const outer = inner + band;
   if (dist <= inner) {
     return 1;
@@ -119,10 +119,8 @@ export function computeFogEntityAlpha(
   if (dist >= outer) {
     return 0;
   }
-  const t = (outer - dist) / band;
-  const smooth = t * t * (3 - 2 * t);
-  // Blend slightly toward linear so fade-out starts noticeably at the FOV edge
-  return 0.35 * t + 0.65 * smooth;
+  const t = Math.max(0, Math.min(1, (outer - dist) / band));
+  return t * t * (3 - 2 * t);
 }
 
 export class EnemyRenderer {
@@ -162,7 +160,7 @@ export class EnemyRenderer {
     for (const enemy of activeEnemies) {
       const pos = resolveEnemyWorldPos(enemy);
       const alpha = computeFogEntityAlpha(pos, fogContext);
-      if (alpha <= 0.01) continue;
+      if (alpha <= 0.02) continue;
 
       const screen = worldToScreen(pos, this.arenaConfig);
       const arch = resolveEnemyArchetype(enemy);
@@ -235,6 +233,21 @@ export class EnemyRenderer {
             { x: screen.x + markerHalfW, y: markerY },
             { x: screen.x, y: markerY + markerHalfH },
             { x: screen.x - markerHalfW, y: markerY }
+          ],
+          true
+        );
+      }
+
+      // Darken enemy smoothly into the Fog of War overlay instead of blinking
+      if (alpha < 1 && typeof this.graphics.fillPoints === 'function') {
+        const fogDarkness = Math.max(0, Math.min(0.85, 1 - alpha));
+        this.graphics.fillStyle(0x050811, fogDarkness);
+        this.graphics.fillPoints(
+          [
+            { x: screen.x, y: markerY - markerHalfH - 1 },
+            { x: screen.x + markerHalfW + 1, y: markerY },
+            { x: screen.x, y: markerY + markerHalfH + 1 },
+            { x: screen.x - markerHalfW - 1, y: markerY }
           ],
           true
         );

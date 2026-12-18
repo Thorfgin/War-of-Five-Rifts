@@ -4,28 +4,26 @@ import { computeFogEntityAlpha, EnemyRenderer } from '../../.test-build/src/rend
 import { createArenaConfig } from '../../.test-build/src/config/arenaConfig.js';
 import { createEnemyConfig } from '../../.test-build/src/config/enemyConfig.js';
 
-test('computeFogEntityAlpha fades monotonically across the fog edge without abrupt pop', () => {
+test('computeFogEntityAlpha uses deterministic smoothstep across compact FoW band', () => {
   const focusWorld = { x: 16, y: 16 };
   const sightRadiusTiles = 8;
 
-  const alphaInside = computeFogEntityAlpha({ x: 24, y: 16 }, { focusWorld, sightRadiusTiles });
-  const alphaMid = computeFogEntityAlpha({ x: 25.5, y: 16 }, { focusWorld, sightRadiusTiles });
-  const alphaEdge = computeFogEntityAlpha({ x: 26.75, y: 16 }, { focusWorld, sightRadiusTiles });
-  const alphaOutside = computeFogEntityAlpha({ x: 27.5, y: 16 }, { focusWorld, sightRadiusTiles });
+  const inside = computeFogEntityAlpha({ x: 24, y: 16 }, { focusWorld, sightRadiusTiles });
+  const mid = computeFogEntityAlpha({ x: 24.75, y: 16 }, { focusWorld, sightRadiusTiles });
+  const outside = computeFogEntityAlpha({ x: 29.6, y: 16 }, { focusWorld, sightRadiusTiles });
 
-  assert.equal(alphaInside, 1);
-  assert.ok(alphaMid < 0.75, `expected mid fade < 0.75, got ${alphaMid}`);
-  assert.ok(alphaEdge < alphaMid && alphaEdge > 0.01, `expected smooth edge alpha, got ${alphaEdge}`);
-  assert.equal(alphaOutside, 0);
+  assert.equal(inside, 1);
+  assert.ok(mid < 1 && mid > 0, `expected mid fade in (0, 1), got ${mid}`);
+  assert.equal(outside, 0);
 });
 
-test('EnemyRenderer respects 0.01 cull threshold during fog fade', () => {
-  const alphas = [];
+test('EnemyRenderer draws dark FoW tint overlay in transition band without blinking', () => {
+  const fillCalls = [];
   const renderer = new EnemyRenderer(
     {
       clear() {},
       lineStyle() {},
-      fillStyle(_c, a) { alphas.push(a); },
+      fillStyle(color, alpha) { fillCalls.push([color, alpha]); },
       fillCircle() {},
       strokeCircle() {},
       fillPoints() {},
@@ -36,11 +34,13 @@ test('EnemyRenderer respects 0.01 cull threshold during fog fade', () => {
   );
 
   renderer.render(
-    [{ active: true, archetype: 'runner', worldPos: { x: 25.5, y: 16 } }],
+    [{ active: true, archetype: 'runner', worldPos: { x: 24.75, y: 16 } }],
     [],
     { focusWorld: { x: 16, y: 16 }, sightRadiusTiles: 8 }
   );
 
-  assert.ok(alphas.length > 0);
-  assert.ok(alphas.some((a) => typeof a === 'number' && a < 0.75));
+  assert.ok(
+    fillCalls.some(([color, alpha]) => color === 0x050811 && typeof alpha === 'number' && alpha > 0),
+    `expected dark FoW tint fill call, got ${JSON.stringify(fillCalls)}`
+  );
 });

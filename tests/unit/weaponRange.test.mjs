@@ -5,10 +5,11 @@ import {
   createWeaponConfig
 } from '../../.test-build/src/config/weaponConfig.js';
 import {
+  CIRCLE_CLIP_MARGIN_FACTOR,
   computeEllipseExitHitT,
   computeIsoEllipseRadiiFromArena,
   createPrimaryWeaponState,
-  isOutsideScreenRangeEllipse,
+  scaleIsoEllipseRadii,
   stepPrimaryWeapon,
   stepProjectiles
 } from '../../.test-build/src/gameplay/primaryWeapon.js';
@@ -26,7 +27,9 @@ test('ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180
   assert.ok(tReverse !== null && Math.abs(tReverse - 0.5) < 1e-6);
 });
 
-test('ATC-06B-R2: circle_clip recycles projectiles when crossing the rendered screen ellipse', () => {
+test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.1x margin on ellipse boundary', () => {
+  assert.equal(CIRCLE_CLIP_MARGIN_FACTOR, 1.1);
+
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
@@ -38,15 +41,32 @@ test('ATC-06B-R2: circle_clip recycles projectiles when crossing the rendered sc
   const state = createPrimaryWeaponState(cfg);
   stepPrimaryWeapon(state, { x: 20, y: 20 }, { x: 30, y: 20 }, true, 0.016, cfg, DEFAULT_MOVEMENT_CONFIG, 10);
 
-  const active = stepProjectiles(
+  // At 0.525s -> distance 10.5 is inside 1.1 * 10 = 11.0
+  const stillActive = stepProjectiles(
     state.pool,
-    1.2,
+    0.525,
     DEFAULT_ARENA_CONFIG,
     { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
     {
       rangeMode: 'circle_clip',
       playerWorld: { x: 20, y: 20 },
-      circleRadiusTiles: 10
+      circleRadiusTiles: 10,
+      isoEllipseRadiusTiles: { rx: 10, ry: 5 }
+    }
+  );
+  assert.equal(stillActive, 1);
+
+  // Advance another 0.25s -> total 15.5 > 11.0 -> recycled
+  const active = stepProjectiles(
+    state.pool,
+    0.25,
+    DEFAULT_ARENA_CONFIG,
+    { ...DEFAULT_MOVEMENT_CONFIG, maxDeltaSeconds: 2 },
+    {
+      rangeMode: 'circle_clip',
+      playerWorld: { x: 20, y: 20 },
+      circleRadiusTiles: 10,
+      isoEllipseRadiusTiles: { rx: 10, ry: 5 }
     }
   );
   assert.equal(active, 0);
@@ -85,10 +105,12 @@ test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling',
   );
 });
 
-test('ATC-06B-R4: computeIsoEllipseRadiiFromArena and isOutsideScreenRangeEllipse stay consistent', () => {
+test('ATC-06B-R4: computeIsoEllipseRadiiFromArena and scaleIsoEllipseRadii stay consistent', () => {
   const radii = computeIsoEllipseRadiiFromArena(12, DEFAULT_ARENA_CONFIG);
   assert.ok(radii.rx > radii.ry);
   assert.ok(Math.abs(radii.rx / radii.ry - 2) < 1e-6);
-  assert.equal(isOutsideScreenRangeEllipse({ x: 20, y: 20 }, { x: 20, y: 20 }, 12, DEFAULT_ARENA_CONFIG), false);
-  assert.equal(isOutsideScreenRangeEllipse({ x: 60, y: 60 }, { x: 20, y: 20 }, 12, DEFAULT_ARENA_CONFIG), true);
+
+  const scaled = scaleIsoEllipseRadii(radii, CIRCLE_CLIP_MARGIN_FACTOR);
+  assert.ok(Math.abs(scaled.rx - radii.rx * 1.1) < 1e-6);
+  assert.ok(Math.abs(scaled.ry - radii.ry * 1.1) < 1e-6);
 });

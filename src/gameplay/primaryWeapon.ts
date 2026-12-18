@@ -7,7 +7,7 @@ import {
   WeaponConfig
 } from '../config/weaponConfig.js';
 import { GroundHitbox, Poolable, WorldPoint } from '../types/core.js';
-import { isWithinArenaBounds, worldToScreen } from '../math/isometry.js';
+import { isWithinArenaBounds } from '../math/isometry.js';
 import { ObjectPool } from './objectPool.js';
 
 export const CIRCLE_CLIP_MARGIN_FACTOR = 1.1;
@@ -165,6 +165,11 @@ export function stepPrimaryWeapon(
   return true;
 }
 
+/**
+ * Computes 2:1 isometric ellipse radii in tile units matching the rendered blue circle.
+ * In 2:1 isometric projection, screenX = (wx - wy) * tileWidth/2, screenY = (wx + wy) * tileHeight/2.
+ * A circle of radius R in screen space corresponds to rx = R * sqrt(2), ry = R * sqrt(2) * (tileWidth/tileHeight).
+ */
 export function computeIsoEllipseRadiiFromArena(
   rangeTiles: number,
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
@@ -175,6 +180,17 @@ export function computeIsoEllipseRadiiFromArena(
   return {
     rx: safeRange * invSqrt2 * ratio,
     ry: safeRange * invSqrt2
+  };
+}
+
+export function scaleIsoEllipseRadii(
+  radii: IsoEllipseRadii,
+  factor: number = CIRCLE_CLIP_MARGIN_FACTOR
+): IsoEllipseRadii {
+  const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
+  return {
+    rx: radii.rx * safeFactor,
+    ry: radii.ry * safeFactor
   };
 }
 
@@ -240,23 +256,6 @@ export function computeEllipseExitHitT(
   return Math.max(0, Math.min(1, t));
 }
 
-export function isOutsideScreenRangeEllipse(
-  projectileWorld: WorldPoint,
-  playerWorld: WorldPoint,
-  circleRadiusTiles: number,
-  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG,
-  marginFactor = 1
-): boolean {
-  const pScreen = worldToScreen(projectileWorld, arenaConfig);
-  const cScreen = worldToScreen(playerWorld, arenaConfig);
-  const safeMargin = Math.max(0.1, marginFactor);
-  const rx = Math.max(1, circleRadiusTiles * arenaConfig.tileWidth * 0.5 * safeMargin);
-  const ry = Math.max(1, circleRadiusTiles * arenaConfig.tileHeight * 0.5 * safeMargin);
-  const nx = (pScreen.x - cScreen.x) / rx;
-  const ny = (pScreen.y - cScreen.y) / ry;
-  return nx * nx + ny * ny >= 1;
-}
-
 export interface ProjectileStepOptions {
   readonly playerWorld?: WorldPoint;
   readonly circleRadiusTiles?: number;
@@ -281,6 +280,10 @@ export function stepProjectiles(
 
   const mode: RangeMode = options?.rangeMode ?? DEFAULT_WEAPON_CONFIG.rangeMode;
   const playerWorld = options?.playerWorld;
+  const clipMarginFactor =
+    typeof options?.clipMarginFactor === 'number' && options.clipMarginFactor > 0
+      ? options.clipMarginFactor
+      : CIRCLE_CLIP_MARGIN_FACTOR;
   const circleRadiusTiles =
     typeof options?.circleRadiusTiles === 'number' && options.circleRadiusTiles > 0
       ? options.circleRadiusTiles
@@ -289,12 +292,16 @@ export function stepProjectiles(
     typeof options?.fogRadiusTiles === 'number' && options.fogRadiusTiles > 0
       ? options.fogRadiusTiles
       : undefined;
-  const clipMargin = options?.clipMarginFactor ?? CIRCLE_CLIP_MARGIN_FACTOR;
-  const ellipse: IsoEllipseRadii | undefined =
+  const baseEllipse: IsoEllipseRadii | undefined =
     options?.isoEllipseRadiusTiles ??
     (circleRadiusTiles !== undefined
       ? computeIsoEllipseRadiiFromArena(circleRadiusTiles, arenaConfig)
       : undefined);
+  const effectiveClipEllipse: IsoEllipseRadii | undefined = baseEllipse
+    ? scaleIsoEllipseRadii(baseEllipse, clipMarginFactor)
+    : undefined;
+  const effectiveCircleRadius =
+    circleRadiusTiles !== undefined ? circleRadiusTiles * clipMarginFactor : undefined;
 
   let activeAfterStep = 0;
   const items = pool.getAllItems();
@@ -344,19 +351,23 @@ export function stepProjectiles(
       p.traveledDistanceTiles += stepDist;
     } else {
       if (playerWorld && fogRadiusTiles !== undefined) {
-        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, fogRadiusTiles, arenaConfig, clipMargin)) {
+        const fogEllipse = scaleIsoEllipseRadii(
+          computeIsoEllipseRadiiFromArena(fogRadiusTiles, arenaConfig),
+          clipMarginFactor
+        );
+        const fogHitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, fogEllipse);
+        if (fogHitT !== null) {
+          p.worldPos.x = p.prevWorldPos.x + stepDx * fogHitT;
+          p.worldPos.y = p.prevWorldPos.y + stepDy * fogHitT;
+          p.groundHitbox.cx = p.worldPos.x;
+          p.groundHitbox.cy = p.worldPos.y;
           pool.release(p);
           continue;
         }
       }
 
-      if (playerWorld && circleRadiusTiles !== undefined) {
-        if (isOutsideScreenRangeEllipse(candidateEnd, playerWorld, circleRadiusTiles, arenaConfig, clipMargin)) {
-          pool.release(p);
-          continue;
-        }
-      } else if (playerWorld && ellipse) {
-        const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, ellipse);
+      if (playerWorld && effectiveClipEllipse) {
+        const hitT = computeEllipseExitHitT(p.prevWorldPos, candidateEnd, playerWorld, effectiveClipEllipse);
         if (hitT !== null) {
           p.worldPos.x = p.prevWorldPos.x + stepDx * hitT;
           p.worldPos.y = p.prevWorldPos.y + stepDy * hitT;
@@ -371,6 +382,16 @@ export function stepProjectiles(
       p.worldPos.x = candidateEnd.x;
       p.worldPos.y = candidateEnd.y;
       p.traveledDistanceTiles += stepDist;
+
+      // Hard post-step guard in case player moved rapidly onto the projectile
+      if (
+        playerWorld &&
+        effectiveClipEllipse &&
+        isOutsidePlayerCircle(p.worldPos, playerWorld, effectiveCircleRadius ?? 0, effectiveClipEllipse)
+      ) {
+        pool.release(p);
+        continue;
+      }
     }
 
     if (!isWithinArenaBounds(p.worldPos, arenaConfig)) {

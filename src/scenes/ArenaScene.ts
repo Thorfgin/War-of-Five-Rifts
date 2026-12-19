@@ -44,6 +44,8 @@ import { IsoArenaRenderer } from '../render/IsoArenaRenderer.js';
 import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
+import { HitFeedbackRenderer } from '../render/HitFeedbackRenderer.js';
+import { createHitFeedbackSystemState, HitFeedbackSystemState, resetHitFeedbackState, spawnHitFeedback, stepHitFeedback } from '../gameplay/hitFeedbackSystem.js';
 
 interface WasdKeys {
   w: Phaser.Input.Keyboard.Key;
@@ -64,6 +66,8 @@ export class ArenaScene extends Phaser.Scene {
   private playerRenderer?: PlayerMarkerRenderer;
   private projectileRenderer?: ProjectileRenderer;
   private enemyRenderer?: EnemyRenderer;
+  private hitFeedbackRenderer?: HitFeedbackRenderer;
+  private hitFeedbackState: HitFeedbackSystemState = createHitFeedbackSystemState();
   private playerState: MovementState = createInitialMovementState(
     { x: 32, y: 16 },
     this.arenaConfig,
@@ -107,6 +111,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const enemyGraphics = this.add.graphics();
     enemyGraphics.setDepth(12);
+    this.hitFeedbackRenderer = new HitFeedbackRenderer(this, this.arenaConfig);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -220,6 +225,10 @@ export class ArenaScene extends Phaser.Scene {
       circular: circularFog
     });
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
+    this.hitFeedbackRenderer?.render(
+      this.hitFeedbackState.splashPool.getAllItems(),
+      this.hitFeedbackState.popupPool.getAllItems()
+    );
   }
 
   private syncPointerWorld(): void {
@@ -259,6 +268,7 @@ export class ArenaScene extends Phaser.Scene {
       x: this.arenaConfig.cols * 0.5,
       y: this.arenaConfig.rows * 0.5
     };
+    resetHitFeedbackState(this.hitFeedbackState);
     resetRunState(
       this.collisionState,
       this.waveState,
@@ -374,6 +384,13 @@ export class ArenaScene extends Phaser.Scene {
       this.movementConfig
     );
 
+    const prevEnemiesDefeated = this.collisionState.enemiesDefeated;
+    const prevPlayerHitsTaken = this.collisionState.playerHitsTaken;
+    const enemyItems = this.waveState.enemyPool.getAllItems();
+    const prevEnemyHp = new Array<number>(enemyItems.length);
+    for (let i = 0; i < enemyItems.length; i += 1) {
+      prevEnemyHp[i] = enemyItems[i].active ? enemyItems[i].hp : 0;
+    }
     this.collisionState = resolveCombatGroundCollisions(
       nextState.groundHitbox,
       this.weaponState.pool,
@@ -386,6 +403,34 @@ export class ArenaScene extends Phaser.Scene {
       this.enemyConfig,
       this.movementConfig
     );
+    for (let i = 0; i < enemyItems.length; i += 1) {
+      const e = enemyItems[i];
+      const beforeHp = prevEnemyHp[i];
+      if (beforeHp > 0) {
+        const afterHp = e.active ? e.hp : 0;
+        const dmg = beforeHp - afterHp;
+        if (dmg > 0) {
+          spawnHitFeedback(
+            this.hitFeedbackState,
+            e.worldPos,
+            dmg,
+            'enemy_damage',
+            this.arenaConfig
+          );
+        }
+      }
+    }
+    if (this.collisionState.playerHitsTaken > prevPlayerHitsTaken) {
+      spawnHitFeedback(
+        this.hitFeedbackState,
+        nextState.position,
+        12,
+        'player_damage',
+        this.arenaConfig
+      );
+    }
+    void prevEnemiesDefeated;
+    stepHitFeedback(this.hitFeedbackState, dtSeconds);
     applyPlayerKnockback(
       nextState.position,
       nextState.groundHitbox,

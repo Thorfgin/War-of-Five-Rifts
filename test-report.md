@@ -1,54 +1,54 @@
 ## Testrapportage — War of Five Rifts
 - **Status:** ✅ Geslaagd
 - **Overzicht:** `tests 47`
-- **Duur:** `duration_ms 576.0901`
+- **Duur:** `duration_ms 634.6952`
 ### Alle testresultaten
 | Status | Testcase |
 | --- | --- |
-| ✔ | ATC-02C2-03: enemies outside sight radius or in fog are excluded or faded by filterEnemiesForFogRender (2.6493ms) |
-| ✔ | ATC-SCENE-LOOP-01: continuous wave spawning, pool cap, camera follow, and W->S aim sync (14.4665ms) |
-| ✔ | ATC-08B-01..04: ground-plane overlap, i-frames, knockback, game-over and restart (1.1206ms) |
-| ✔ | ATC-04-01: screenToWorld aim vector is unit-length and tracks pointer world position (0.9988ms) |
-| ✔ | ATC-04-02: primary weapon enforces fire cooldown with clamped delta (0.428ms) |
-| ✔ | ATC-04-03: ObjectPool reuses slots, respects capacity, and recycles expired/out-of-bounds projectiles (0.3788ms) |
-| ✔ | ATC-06B-DIAG-WA-SD-01: W+A <> S+D diagonal movement does not let projectiles escape FoW ellipse (2.7071ms) |
-| ✔ | ATC-AIM-DIAG-01: resolvePointerWorldFromCamera uses getWorldPoint after camera scroll (0.8946ms) |
-| ✔ | ATC-AIM-DIAG-02: computeStableAimTargetWorld preserves fallback direction when cursor coincides with player (0.1486ms) |
-| ✔ | ATC-05-01: EnemyWaveSystem spawns runner and skirmisher archetypes within pool bounds (0.9745ms) |
-| ✔ | ATC-05-02: skirmisher fires pooled enemy projectiles that recycle on expiry or arena exit (1.1851ms) |
-| ✔ | ATC-05-03: ground-plane hitbox collisions damage enemies and player with invulnerability window (0.7291ms) |
-| ✔ | ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling (0.2297ms) |
-| ✔ | ATC-09-01: runner chaser AI moves toward player and skirmisher fires radial pattern within pool bounds (1.0545ms) |
-| ✔ | computeFogEntityAlpha distinguishes shallow vs deep FoW edge enemies (0.5586ms) |
-| ✔ | EnemyRenderer darkens deeper FoW enemy more strongly than shallow FoW enemy (0.4574ms) |
-| ✔ | ATC-06B-FAN-01: sweeping LMB aim in a half-circle keeps projectiles within sight ellipse and maxRangeTiles (2.8438ms) |
-| ✔ | ATC-FOG-VIS-01: filters out enemies and enemy shots outside circular FoW (0.5087ms) |
-| ✔ | ATC-06B-ISO-CLIP-01: projectiles never stay outside rotated 2:1 FoW ellipse in any direction (5.1644ms) |
-| ✔ | ATC-06B-ISO-INTERSECT-01: swept intersection clips exits and recycles outside projectiles (1.4424ms) |
-| ✔ | ATC-02-01: 2:1 isometric projection and inverse roundtrip (0.6193ms) |
-| ✔ | ATC-02-02: arena boundary clamping and screen bounds (0.7543ms) |
-| ✔ | ATC-03-01: 8-direction WASD vector has unit length and isometric axis alignment (1.2883ms) |
-| ✔ | ATC-03-02: opposing inputs cancel out and movement clamps to arena with ground hitbox (0.1392ms) |
-| ✔ | ATC-03-03: diagonal clamping, idle facingWorld preservation, and deltaMs clamping (0.1333ms) |
-| ✔ | ATC-06-01: ObjectPool reuses slots, tracks telemetry, and handles exhaustion safely (0.6416ms) |
-| ✔ | ATC-06-02: PoolConfig provides >=512 enemy projectile capacity and supports overrides (0.1117ms) |
-| ✔ | ATC-06B-FADE-01: player and enemy projectiles fade out near end of lifetime and recycle cleanly (2.7726ms) |
-| ✔ | ATC-07-01: Projectile visual palettes distinguish player vs enemy factions with pixelArt enabled (0.5354ms) |
-| ✔ | ATC-07-02: Frame descriptors and lifetime fade alpha remain deterministic (0.1788ms) |
-| ✔ | ATC-07-03: drawProjectileWithGlow skips invisible entities and draws glow + core otherwise (0.2654ms) |
-| ✔ | ATC-07-04: ProjectileRenderer works with minimal GraphicsLike mock without fillCircle/strokeCircle (33.4555ms) |
-| ✔ | ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly (1.5189ms) |
-| ✔ | ATC-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true (0.1855ms) |
-| ✔ | ATC-02B-01: 128x128 arena enforces bounded view and viewport-culling (1.4547ms) |
-| ✔ | ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff (0.959ms) |
-| ✔ | ATC-02C2-02: Fog overlay depth, entity visibility, and z-depth ordering contract (0.3734ms) |
-| ✔ | ATC-08-01: seedInitialEncounter spawns near player focus ring (0.9705ms) |
-| ✔ | ATC-08-02 & 03: stepSpawnDirector respects cooldown and target cap (1.0104ms) |
-| ✔ | ATC-08B-01..04: ground-plane overlap, i-frames, knockback, game-over and restart (1.0967ms) |
-| ✔ | ATC-09-01: runner chaser AI moves toward player and skirmisher fires radial pattern within pool bounds (1.0489ms) |
-| ✔ | ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180 deg crossings (0.5788ms) |
-| ✔ | ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin on ellipse boundary (0.7643ms) |
-| ✔ | ATC-06B-R2B: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.045x (0.1806ms) |
-| ✔ | ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling (0.1421ms) |
-| ✔ | ATC-06B-R4: computeIsoEllipseRadiiFromArena and scaleIsoEllipseRadii stay consistent (0.1279ms) |
-| ✔ | ATC-06B-WS-01: pure W/S movement with opposite-quadrant aim recycles projectiles cleanly (3.1111ms) |
+| ✔ | ATC-02C2-03: enemies outside sight radius or in fog are excluded or faded by filterEnemiesForFogRender (1.8451ms) |
+| ✔ | ATC-SCENE-LOOP-01: continuous wave spawning, pool cap, camera follow, and W->S aim sync (14.6497ms) |
+| ✔ | ATC-08B-01..04: ground-plane overlap, i-frames, knockback, game-over and restart (1.0937ms) |
+| ✔ | ATC-04-01: screenToWorld aim vector is unit-length and tracks pointer world position (0.9575ms) |
+| ✔ | ATC-04-02: primary weapon enforces fire cooldown with clamped delta (0.4281ms) |
+| ✔ | ATC-04-03: ObjectPool reuses slots, respects capacity, and recycles expired/out-of-bounds projectiles (0.3575ms) |
+| ✔ | ATC-06B-DIAG-WA-SD-01: W+A <> S+D diagonal movement does not let projectiles escape FoW ellipse (2.7272ms) |
+| ✔ | ATC-AIM-DIAG-01: resolvePointerWorldFromCamera uses getWorldPoint after camera scroll (0.8706ms) |
+| ✔ | ATC-AIM-DIAG-02: computeStableAimTargetWorld preserves fallback direction when cursor coincides with player (0.1441ms) |
+| ✔ | ATC-05-01: EnemyWaveSystem spawns runner and skirmisher archetypes within pool bounds (1.0214ms) |
+| ✔ | ATC-05-02: skirmisher fires pooled enemy projectiles that recycle on expiry or arena exit (1.1681ms) |
+| ✔ | ATC-05-03: ground-plane hitbox collisions damage enemies and player with invulnerability window (0.6952ms) |
+| ✔ | ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling (0.2157ms) |
+| ✔ | ATC-09-01..03: runner chaser AI, skirmisher radial spread, invalid arena & pool exhaustion (1.3604ms) |
+| ✔ | computeFogEntityAlpha distinguishes shallow vs deep FoW edge enemies (0.6906ms) |
+| ✔ | EnemyRenderer darkens deeper FoW enemy more strongly than shallow FoW enemy (0.5035ms) |
+| ✔ | ATC-06B-FAN-01: sweeping LMB aim in a half-circle keeps projectiles within sight ellipse and maxRangeTiles (2.8053ms) |
+| ✔ | ATC-FOG-VIS-01: filters out enemies and enemy shots outside circular FoW (0.5242ms) |
+| ✔ | ATC-06B-ISO-CLIP-01: projectiles never stay outside rotated 2:1 FoW ellipse in any direction (4.7362ms) |
+| ✔ | ATC-06B-ISO-INTERSECT-01: swept intersection clips exits and recycles outside projectiles (1.4694ms) |
+| ✔ | ATC-02-01: 2:1 isometric projection and inverse roundtrip (0.6417ms) |
+| ✔ | ATC-02-02: arena boundary clamping and screen bounds (0.6172ms) |
+| ✔ | ATC-03-01: 8-direction WASD vector has unit length and isometric axis alignment (1.2001ms) |
+| ✔ | ATC-03-02: opposing inputs cancel out and movement clamps to arena with ground hitbox (0.1343ms) |
+| ✔ | ATC-03-03: diagonal clamping, idle facingWorld preservation, and deltaMs clamping (0.1234ms) |
+| ✔ | ATC-06-01: ObjectPool reuses slots, tracks telemetry, and handles exhaustion safely (0.6451ms) |
+| ✔ | ATC-06-02: PoolConfig provides >=512 enemy projectile capacity and supports overrides (0.1146ms) |
+| ✔ | ATC-06B-FADE-01: player and enemy projectiles fade out near end of lifetime and recycle cleanly (2.7223ms) |
+| ✔ | ATC-07-01: Projectile visual palettes distinguish player vs enemy factions with pixelArt enabled (0.5488ms) |
+| ✔ | ATC-07-02: Frame descriptors and lifetime fade alpha remain deterministic (0.1486ms) |
+| ✔ | ATC-07-03: drawProjectileWithGlow skips invisible entities and draws glow + core otherwise (0.2364ms) |
+| ✔ | ATC-07-04: ProjectileRenderer works with minimal GraphicsLike mock without fillCircle/strokeCircle (42.4745ms) |
+| ✔ | ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly (1.4821ms) |
+| ✔ | ATC-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true (0.2458ms) |
+| ✔ | ATC-02B-01: 128x128 arena enforces bounded view and viewport-culling (1.2128ms) |
+| ✔ | ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff (0.9826ms) |
+| ✔ | ATC-02C2-02: Fog overlay depth, entity visibility, and z-depth ordering contract (0.3924ms) |
+| ✔ | ATC-08-01: seedInitialEncounter spawns near player focus ring (0.9808ms) |
+| ✔ | ATC-08-02 & 03: stepSpawnDirector respects cooldown and target cap (0.9735ms) |
+| ✔ | ATC-08B-01..04: ground-plane overlap, i-frames, knockback, game-over and restart (1.0252ms) |
+| ✔ | ATC-09-01: runner chaser AI moves toward player and skirmisher fires radial pattern within pool bounds (1.0541ms) |
+| ✔ | ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180 deg crossings (0.5817ms) |
+| ✔ | ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin on ellipse boundary (0.7662ms) |
+| ✔ | ATC-06B-R2B: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.045x (0.1717ms) |
+| ✔ | ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling (0.1581ms) |
+| ✔ | ATC-06B-R4: computeIsoEllipseRadiiFromArena and scaleIsoEllipseRadii stay consistent (0.1137ms) |
+| ✔ | ATC-06B-WS-01: pure W/S movement with opposite-quadrant aim recycles projectiles cleanly (2.9752ms) |

@@ -1,4 +1,24 @@
-﻿[CmdletBinding()]
+﻿<#
+.SYNOPSIS
+    Pakt een gedownloade bundle-ZIP uit in de WebStorm repo-root, ruimt de ZIP op en draait de verify-stap.
+
+.DESCRIPTION
+    Interactieve bundle-watcher voor het War of Five Rifts-project. Toont de Downloads- en repo-locatie,
+    controleert of er exact een .zip-bestand klaarstaat (bij 0 of >1 ZIP's volgt een melding/fout zonder
+    te overschrijven), pakt de inhoud via een tijdelijke staging-map uit naar de repo-root (met
+    uitsluiting van o.a. .git, node_modules en dist), verwijdert de verwerkte ZIP, toont `git status -s`
+    en voert optioneel `npm run verify` uit. Draait in een loop met y/n-hercheck en 'exit' om te stoppen.
+
+.EXAMPLE
+    Vanuit de repo-root (War-of-Five-Rifts):
+    powershell -ExecutionPolicy Bypass -File .\scripts\apply-bundle.ps1
+
+.EXAMPLE
+    Vanuit de scripts-map, zonder verify-stap:
+    powershell -ExecutionPolicy Bypass -File .\apply-bundle.ps1 -SkipVerify
+#>
+
+[CmdletBinding()]
 param(
     [string]$RepoRoot = "C:\Users\Gebruiker\WebstormProjects\War-of-Five-Rifts",
     [string]$DownloadsDir = (Join-Path $env:USERPROFILE "Downloads"),
@@ -29,6 +49,15 @@ function Invoke-BundleSync {
 
     if ($zips.Count -eq 0) {
         Write-Host "Geen .zip-bestand gevonden in '$SourceDownloadsDir'." -ForegroundColor Yellow
+
+        $pendingFiles = @(
+        Get-ChildItem -LiteralPath $SourceDownloadsDir -File |
+                Where-Object { $_.Name -like "*zip*" -or $_.Extension -in @(".crdownload", ".tmp", ".part") }
+        )
+        if ($pendingFiles.Count -gt 0) {
+            Write-Host "Nog bezig/afwijkend bestand gevonden:" -ForegroundColor Yellow
+            $pendingFiles | ForEach-Object { Write-Host "  - $($_.Name)" -ForegroundColor Yellow }
+        }
         return
     }
 
@@ -90,6 +119,12 @@ function Invoke-BundleSync {
         if ($RunVerify -and (Test-Path "package.json")) {
             Write-Host "`nVerify stap starten..." -ForegroundColor Cyan
             npm run verify
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "Verify geslaagd." -ForegroundColor Green
+            }
+            else {
+                Write-Host "Verify gefaald (exit code $LASTEXITCODE). Geen commit uitgevoerd." -ForegroundColor Red
+            }
         }
     }
     finally {
@@ -105,7 +140,7 @@ while ($true) {
         Invoke-BundleSync -SourceRepoRoot $RepoRoot -SourceDownloadsDir $DownloadsDir -RunVerify (-not $SkipVerify)
     }
     catch {
-        Write-Host "Fout tijdens verwerken: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "Fout (regel $($_.InvocationInfo.ScriptLineNumber)): $($_.Exception.Message)" -ForegroundColor Red
     }
 
     while ($true) {
@@ -116,8 +151,7 @@ while ($true) {
                 break
             }
             "n" {
-                Write-Host "Gestopt (watcher blijft wachten op 'exit' of 'y' � typ 'exit' om te sluiten)." -ForegroundColor Yellow
-                # Als je wilt dat 'n' direct afsluit, vervang dit blok door 'return'
+                Write-Host "Gestopt (watcher blijft wachten op 'exit' of 'y' - typ 'exit' om te sluiten)." -ForegroundColor Yellow
             }
             { $_ -in @("exit", "quit", "q") } {
                 Write-Host "Script afgesloten." -ForegroundColor Cyan

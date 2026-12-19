@@ -385,8 +385,16 @@ export function fireRadialPattern(
   config: EnemyConfig = DEFAULT_ENEMY_CONFIG,
   arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
 ): number {
+  if (arenaConfig.cols <= 0 || arenaConfig.rows <= 0) {
+    return 0;
+  }
   const count = Math.max(1, Math.floor(projectileCount));
-  const step = (Math.PI * 2) / count;
+  const spread =
+    typeof config.radialSpreadRadians === 'number' && Number.isFinite(config.radialSpreadRadians)
+      ? config.radialSpreadRadians
+      : Math.PI * 2;
+  const isFullCircle = Math.abs(Math.abs(spread) - Math.PI * 2) <= 1e-6;
+  const step = isFullCircle || count === 1 ? spread / count : spread / (count - 1);
   let spawned = 0;
   for (let i = 0; i < count; i++) {
     const slot = wave.enemyProjectilePool.acquire();
@@ -406,10 +414,6 @@ export function fireRadialPattern(
     slot.groundHitbox.cy = origin.y;
     slot.groundHitbox.radiusX = config.enemyProjectileRadiusX;
     slot.groundHitbox.radiusY = config.enemyProjectileRadiusY;
-    if (arenaConfig.cols <= 0 || arenaConfig.rows <= 0) {
-      wave.enemyProjectilePool.release(slot);
-      continue;
-    }
     spawned += 1;
   }
   return spawned;

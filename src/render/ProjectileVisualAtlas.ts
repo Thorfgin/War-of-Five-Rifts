@@ -68,7 +68,9 @@ export function drawProjectileWithGlow(
   fogAlpha = 1,
   lifeAlpha = 1,
   config: ProjectileVisualConfig = DEFAULT_PROJECTILE_VISUAL_CONFIG,
-  radiusScale = 1
+  radiusScale = 1,
+  angleRad?: number,
+  elongateFactor = 1
 ): void {
   const combinedAlpha = Math.max(0, Math.min(1, fogAlpha * lifeAlpha));
   if (combinedAlpha <= 0.02) {
@@ -99,12 +101,34 @@ export function drawProjectileWithGlow(
     );
   }
 
-  const diamond = [
-    { x: snapX, y: snapY - r * 1.2 },
-    { x: snapX + r * 1.2, y: snapY },
-    { x: snapX, y: snapY + r * 1.2 },
-    { x: snapX - r * 1.2, y: snapY }
-  ];
+  const stretch =
+    typeof elongateFactor === 'number' && Number.isFinite(elongateFactor) && elongateFactor > 1
+      ? elongateFactor
+      : 1;
+  const hasAngle = typeof angleRad === 'number' && Number.isFinite(angleRad);
+  const cosA = hasAngle ? Math.cos(angleRad) : 1;
+  const sinA = hasAngle ? Math.sin(angleRad) : 0;
+  const halfLen = r * 1.2 * stretch;
+  const halfWid = r * 0.75;
+
+  const rotatePt = (lx: number, ly: number) => ({
+    x: snapX + lx * cosA - ly * sinA,
+    y: snapY + lx * sinA + ly * cosA
+  });
+
+  const diamond = hasAngle && stretch > 1
+    ? [
+        rotatePt(halfLen, 0),
+        rotatePt(0, halfWid),
+        rotatePt(-halfLen, 0),
+        rotatePt(0, -halfWid)
+      ]
+    : [
+        { x: snapX, y: snapY - r * 1.2 },
+        { x: snapX + r * 1.2, y: snapY },
+        { x: snapX, y: snapY + r * 1.2 },
+        { x: snapX - r * 1.2, y: snapY }
+      ];
 
   // High-contrast diamond/core sprite marker
   graphics.fillStyle(p.coreColor, p.coreAlpha * combinedAlpha);

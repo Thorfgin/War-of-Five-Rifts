@@ -38,6 +38,8 @@ export interface EnemyProjectileRenderItem {
   position?: WorldPoint;
   worldPos?: WorldPoint;
   prevPosition?: WorldPoint;
+  prevWorldPos?: WorldPoint;
+  velocity?: WorldPoint;
   x?: number;
   y?: number;
   radius?: number;
@@ -312,13 +314,22 @@ export class EnemyRenderer {
           ? computeLifetimeFadeAlpha(proj.remainingLifeSeconds, proj.maxLifeSeconds)
           : 1;
       const py = screen.y - 4;
+      const prev = proj.prevWorldPos ?? proj.prevPosition ?? pos;
+      const vx = proj.velocity?.x ?? (pos.x - prev.x);
+      const vy = proj.velocity?.y ?? (pos.y - prev.y);
+      const hasVel = Math.hypot(vx, vy) > 1e-4;
+      const angleRad = hasVel ? Math.atan2(vy, vx) : undefined;
       drawProjectileWithGlow(
         this.graphics,
         screen.x,
         py,
         'enemy_skirmisher',
         alpha,
-        lifeFade
+        lifeFade,
+        undefined,
+        1,
+        angleRad,
+        2.4
       );
     }
   }

@@ -170,13 +170,22 @@ export function stepEnemies(
     enemy.groundHitbox.cy = nextPos.y;
 
     if (isSkirmisher) {
+      const dxToPlayer = playerWorld.x - enemy.worldPos.x;
+      const dyToPlayer = playerWorld.y - enemy.worldPos.y;
+      const distToPlayer = Math.hypot(dxToPlayer, dyToPlayer);
+      const attackRange =
+        typeof config.skirmisherAttackRangeWorld === 'number' &&
+        Number.isFinite(config.skirmisherAttackRangeWorld)
+          ? config.skirmisherAttackRangeWorld
+          : 11.5;
+
       if (enemy.attackCooldownRemainingSeconds > 0) {
         enemy.attackCooldownRemainingSeconds = Math.max(
           0,
           enemy.attackCooldownRemainingSeconds - clampedDt
         );
       }
-      if (enemy.attackCooldownRemainingSeconds <= 0) {
+      if (distToPlayer <= attackRange && enemy.attackCooldownRemainingSeconds <= 0) {
         const baseAngle = Math.atan2(dir.y, dir.x);
         const count =
           typeof config.radialProjectileCount === 'number' &&

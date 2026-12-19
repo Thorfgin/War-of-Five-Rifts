@@ -12,6 +12,7 @@ export interface EnemyConfig {
   skirmisherRadiusX: number;
   skirmisherRadiusY: number;
   skirmisherAttackCooldownSeconds: number;
+  skirmisherAttackRangeWorld: number;
   radialProjectileCount: number;
   radialSpreadRadians: number;
   enemyProjectileSpeedWorldPerSec: number;
@@ -36,6 +37,7 @@ export const DEFAULT_ENEMY_CONFIG: EnemyConfig = {
   skirmisherRadiusX: 0.56,
   skirmisherRadiusY: 0.42,
   skirmisherAttackCooldownSeconds: 1.35,
+  skirmisherAttackRangeWorld: 11.5,
   radialProjectileCount: 6,
   radialSpreadRadians: Math.PI * 2,
   enemyProjectileSpeedWorldPerSec: 9.5,
@@ -45,7 +47,7 @@ export const DEFAULT_ENEMY_CONFIG: EnemyConfig = {
   playerHitInvulnSeconds: 0.75,
   runnerColor: 0xef4444,
   skirmisherColor: 0xa855f7,
-  enemyProjectileColor: 0xf43f5e
+  enemyProjectileColor: 0xdc2626
 };
 
 export function createEnemyConfig(overrides: Partial<EnemyConfig> = {}): EnemyConfig {

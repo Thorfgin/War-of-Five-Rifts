@@ -47,15 +47,15 @@ export const DEFAULT_PROJECTILE_VISUAL_CONFIG: ProjectileVisualConfig = {
       trailAlphaScale: 0.35
     },
     enemy_skirmisher: {
-      coreColor: 0xfde047,
-      glowColor: 0xef4444,
-      outlineColor: 0x7f1d1d,
+      coreColor: 0xff6b6b,
+      glowColor: 0xdc2626,
+      outlineColor: 0x450a0a,
       coreAlpha: 1.0,
-      glowAlpha: 0.40,
-      outlineAlpha: 0.95,
-      coreRadiusPx: 4.0,
-      glowRadiusPx: 8.0,
-      trailAlphaScale: 0.40
+      glowAlpha: 0.42,
+      outlineAlpha: 0.96,
+      coreRadiusPx: 2.5,
+      glowRadiusPx: 5.5,
+      trailAlphaScale: 0.55
     },
     enemy_default: {
       coreColor: 0xfef08a,

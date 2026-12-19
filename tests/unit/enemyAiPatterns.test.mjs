@@ -62,3 +62,27 @@ test('skirmisher cooldown expiry couples into radial pattern using config count'
   assert.equal(wave.enemyProjectilePool.getActiveCount(), 6);
   assert.ok(skirmisher.attackCooldownRemainingSeconds > 0);
 });
+
+test('skirmisher respects attack range before firing radial pattern', () => {
+  const cfg = createEnemyConfig({
+    skirmisherAttackCooldownSeconds: 0.2,
+    skirmisherAttackRangeWorld: 10,
+    radialProjectileCount: 6,
+    radialSpreadRadians: Math.PI * 2,
+    enemyProjectilePoolCapacity: 32
+  });
+  const wave = createEnemyWaveSystemState(cfg);
+  const farSkirmisher = spawnEnemy(wave, 'skirmisher', { x: 40, y: 10 }, DEFAULT_ARENA_CONFIG, cfg);
+  assert.ok(farSkirmisher);
+  farSkirmisher.attackCooldownRemainingSeconds = 0;
+
+  // Player at x=10 -> distance 30 (> 10): should NOT fire yet
+  stepEnemies(wave, { x: 10, y: 10 }, 0.05, DEFAULT_ARENA_CONFIG, cfg);
+  assert.equal(wave.enemyProjectilePool.getActiveCount(), 0);
+
+  // Move skirmisher inside attack range (x=18, distance 8 <= 10)
+  farSkirmisher.worldPos.x = 18;
+  farSkirmisher.attackCooldownRemainingSeconds = 0;
+  stepEnemies(wave, { x: 10, y: 10 }, 0.05, DEFAULT_ARENA_CONFIG, cfg);
+  assert.equal(wave.enemyProjectilePool.getActiveCount(), 6);
+});

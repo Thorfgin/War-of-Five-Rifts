@@ -45,6 +45,7 @@ import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
 import { HitFeedbackRenderer } from '../render/HitFeedbackRenderer.js';
+import { resolveProjectilePalette } from '../config/projectileVisualConfig.js';
 import { createHitFeedbackSystemState, HitFeedbackSystemState, resetHitFeedbackState, spawnHitFeedback, stepHitFeedback } from '../gameplay/hitFeedbackSystem.js';
 
 interface WasdKeys {
@@ -410,23 +411,37 @@ export class ArenaScene extends Phaser.Scene {
         const afterHp = e.active ? e.hp : 0;
         const dmg = beforeHp - afterHp;
         if (dmg > 0) {
-          spawnHitFeedback(
+          const playerPalette = resolveProjectilePalette('player_human');
+          const splashRadius = e.active ? 0.48 : 0.72;
+          const res = spawnHitFeedback(
             this.hitFeedbackState,
             e.worldPos,
             dmg,
             'enemy_damage',
-            this.arenaConfig
+            this.arenaConfig,
+            playerPalette.glowColor
           );
+          if (res.splashSpawned) {
+            const splashes = this.hitFeedbackState.splashPool.getAllItems();
+            for (let sIdx = splashes.length - 1; sIdx >= 0; sIdx -= 1) {
+              if (splashes[sIdx].active && splashes[sIdx].worldPos.x === e.worldPos.x && splashes[sIdx].worldPos.y === e.worldPos.y) {
+                splashes[sIdx].radius = splashRadius;
+                break;
+              }
+            }
+          }
         }
       }
     }
     if (this.collisionState.playerHitsTaken > prevPlayerHitsTaken) {
+      const enemyPalette = resolveProjectilePalette('enemy_skirmisher');
       spawnHitFeedback(
         this.hitFeedbackState,
         nextState.position,
         12,
         'player_damage',
-        this.arenaConfig
+        this.arenaConfig,
+        enemyPalette.glowColor
       );
     }
     void prevEnemiesDefeated;

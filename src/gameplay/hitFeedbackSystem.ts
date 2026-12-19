@@ -43,6 +43,7 @@ export interface GroundSplashState extends Poolable {
   active: boolean;
   worldPos: WorldPoint;
   kind: HitFeedbackKind;
+  colorRgb?: number;
   remainingLifeSeconds: number;
   maxLifeSeconds: number;
   radius: number;
@@ -100,6 +101,7 @@ function createSplashSlot(): GroundSplashState {
       this.worldPos.x = 0;
       this.worldPos.y = 0;
       this.kind = 'enemy_damage';
+      this.colorRgb = undefined;
       this.remainingLifeSeconds = 0;
       this.maxLifeSeconds = DEFAULT_HIT_FEEDBACK_CONFIG.splashLifetimeSeconds;
       this.radius = 0.45;
@@ -132,7 +134,8 @@ export function spawnHitFeedback(
   worldPos: WorldPoint,
   amount: number,
   kind: HitFeedbackKind = 'enemy_damage',
-  arenaConfig?: ArenaConfig
+  arenaConfig?: ArenaConfig,
+  splashColorRgb?: number
 ): { popupSpawned: boolean; splashSpawned: boolean } {
   if (arenaConfig && (arenaConfig.cols <= 0 || arenaConfig.rows <= 0)) {
     return { popupSpawned: false, splashSpawned: false };
@@ -163,7 +166,8 @@ export function spawnHitFeedback(
       splash.worldPos.x = worldPos.x;
       splash.worldPos.y = worldPos.y;
       splash.kind = kind;
-      splash.radius = kind === 'player_damage' || kind === 'player_hit' ? 0.65 : 0.42;
+      splash.colorRgb = splashColorRgb;
+      splash.radius = kind === 'player_damage' || kind === 'player_hit' ? 0.65 : 0.48;
       splash.maxLifeSeconds = state.config.splashLifetimeSeconds;
       splash.remainingLifeSeconds = state.config.splashLifetimeSeconds;
       splashSpawned = true;

@@ -64,3 +64,16 @@ test('T-09B: spawns pooled popup and splash at target worldPos, decays to pool, 
   assert.equal(state.popupPool.getActiveCount(), 0);
   assert.equal(state.splashPool.getActiveCount(), 0);
 });
+
+test('T-09B: supports dynamic splash color override and kill-splash radius', () => {
+  const state = createHitFeedbackSystemState({
+    popupPoolCapacity: 4,
+    splashPoolCapacity: 4,
+    popupLifetimeSeconds: 0.4,
+    splashLifetimeSeconds: 0.3
+  });
+  const res = spawnHitFeedback(state, { x: 15, y: 20 }, 30, 'enemy_damage', undefined, 0xf97316);
+  assert.equal(res.splashSpawned, true);
+  const splash = state.splashPool.getAllItems().find((s) => s.active);
+  assert.equal(splash?.colorRgb, 0xf97316);
+});

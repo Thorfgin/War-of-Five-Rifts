@@ -83,7 +83,7 @@ export class HitFeedbackRenderer {
       if (!s || !s.active || s.maxLifeSeconds <= 0) continue;
       const ratio = Math.max(0, Math.min(1, s.remainingLifeSeconds / s.maxLifeSeconds));
       const screen = worldToScreen(s.worldPos, this.arenaConfig);
-      const color = resolveHitFeedbackColorRgb(s.kind);
+      const color = typeof s.colorRgb === 'number' ? s.colorRgb : resolveHitFeedbackColorRgb(s.kind);
       const radiusPx = Math.max(4, (1.4 - ratio * 0.8) * s.radius * 24);
       this.graphics.lineStyle(2, color, ratio * 0.9);
       this.graphics.strokeCircle(Math.round(screen.x), Math.round(screen.y), radiusPx);

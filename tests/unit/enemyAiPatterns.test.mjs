@@ -45,3 +45,20 @@ test('ATC-09-01..03: runner chaser AI, skirmisher radial spread, invalid arena &
   assert.equal(cappedFired, 4);
   assert.equal(smallWave.enemyProjectilePool.getActiveCount(), 4);
 });
+
+test('skirmisher cooldown expiry couples into radial pattern using config count', () => {
+  const cfg = createEnemyConfig({
+    skirmisherAttackCooldownSeconds: 0.2,
+    radialProjectileCount: 6,
+    radialSpreadRadians: Math.PI * 2,
+    enemyProjectilePoolCapacity: 32
+  });
+  const wave = createEnemyWaveSystemState(cfg);
+  const skirmisher = spawnEnemy(wave, 'skirmisher', { x: 20, y: 10 }, DEFAULT_ARENA_CONFIG, cfg);
+  assert.ok(skirmisher);
+  skirmisher.attackCooldownRemainingSeconds = 0;
+
+  stepEnemies(wave, { x: 10, y: 10 }, 0.05, DEFAULT_ARENA_CONFIG, cfg);
+  assert.equal(wave.enemyProjectilePool.getActiveCount(), 6);
+  assert.ok(skirmisher.attackCooldownRemainingSeconds > 0);
+});

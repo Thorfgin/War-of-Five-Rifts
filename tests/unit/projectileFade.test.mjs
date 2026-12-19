@@ -92,7 +92,7 @@ test('ATC-06B-FADE-01: player and enemy projectiles fade out near end of lifetim
   assert.ok(skirmisher);
   skirmisher.attackCooldownRemainingSeconds = 0;
   stepEnemies(wave, { x: 20, y: 16 }, 0.05, arenaCfg, enemyCfg, moveCfg);
-  assert.equal(wave.enemyProjectilePool.getActiveCount(), 1);
+  assert.equal(wave.enemyProjectilePool.getActiveCount(), enemyCfg.radialProjectileCount);
 
   for (let i = 0; i < 3; i++) {
     stepEnemyProjectiles(wave.enemyProjectilePool, 0.05, arenaCfg, moveCfg);
@@ -112,7 +112,7 @@ test('ATC-06B-FADE-01: player and enemy projectiles fade out near end of lifetim
     enemyCfg
   );
   const activeEnemyShots = wave.enemyProjectilePool.getAllItems().filter((p) => p.active);
-  assert.equal(activeEnemyShots.length, 1, `expected 1 active enemy shot, got ${activeEnemyShots.length}`);
+  assert.equal(activeEnemyShots.length, enemyCfg.radialProjectileCount, `expected ${enemyCfg.radialProjectileCount} active enemy shots, got ${activeEnemyShots.length}`);
   const eFade = computeLifetimeFadeAlpha(
     activeEnemyShots[0].remainingLifeSeconds,
     activeEnemyShots[0].maxLifeSeconds

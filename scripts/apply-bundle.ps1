@@ -15,7 +15,7 @@
 
 .EXAMPLE
     Vanuit de scripts-map, zonder verify-stap:
-    powershell -ExecutionPolicy Bypass -File .\apply-bundle.ps1 -SkipVerify
+    powershell -ExecutionPolicy Bypass -File .\scripts\apply-bundle.ps1 -SkipVerify
 #>
 
 [CmdletBinding()]
@@ -123,7 +123,7 @@ function Invoke-BundleSync {
                 Write-Host "Verify geslaagd." -ForegroundColor Green
             }
             else {
-                Write-Host "Verify gefaald (exit code $LASTEXITCODE). Geen commit uitgevoerd." -ForegroundColor Red
+                Write-Host "Verify gefaald (exit code $LASTEXITCODE)." -ForegroundColor Red
             }
         }
     }
@@ -143,12 +143,14 @@ while ($true) {
         Write-Host "Fout (regel $($_.InvocationInfo.ScriptLineNumber)): $($_.Exception.Message)" -ForegroundColor Red
     }
 
+    $shouldCheckAgain = $false
+
     while ($true) {
         $choice = (Read-Host "`nOpnieuw checken op een nieuwe ZIP? [y/n] (of 'exit')").Trim().ToLowerInvariant()
 
         switch ($choice) {
             "y" {
-                break
+                $shouldCheckAgain = $true
             }
             "n" {
                 Write-Host "Gestopt (watcher blijft wachten op 'exit' of 'y' - typ 'exit' om te sluiten)." -ForegroundColor Yellow
@@ -160,6 +162,10 @@ while ($true) {
             default {
                 Write-Host "Ongeldige invoer. Gebruik 'y', 'n' of 'exit'." -ForegroundColor DarkYellow
             }
+        }
+
+        if ($shouldCheckAgain) {
+            break
         }
     }
 }

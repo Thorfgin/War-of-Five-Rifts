@@ -57,11 +57,11 @@ test('ATC-05-02: skirmisher fires pooled enemy projectiles that recycle on expir
   skirmisher.attackCooldownRemainingSeconds = 0;
 
   stepEnemies(wave, { x: 29, y: 15 }, 0.05, arenaCfg, enemyCfg, moveCfg);
-  assert.equal(wave.enemyProjectilePool.getActiveCount(), 1);
+  assert.equal(wave.enemyProjectilePool.getActiveCount(), enemyCfg.radialProjectileCount);
 
   // First 0.05s step moves projectile from x=28 to x=29 (still < 30 with 0.05s life left)
   const afterFirstStep = stepEnemyProjectiles(wave.enemyProjectilePool, 0.05, arenaCfg, moveCfg);
-  assert.equal(afterFirstStep, 1);
+  assert.equal(afterFirstStep, enemyCfg.radialProjectileCount);
 
   // Second 0.05s step reaches x=30 / life=0 -> recycled back to pool
   const remaining = stepEnemyProjectiles(wave.enemyProjectilePool, 0.05, arenaCfg, moveCfg);

@@ -177,22 +177,21 @@ export function stepEnemies(
         );
       }
       if (enemy.attackCooldownRemainingSeconds <= 0) {
-        const shot = wave.enemyProjectilePool.acquire();
-        if (shot) {
-          shot.worldPos.x = enemy.worldPos.x;
-          shot.worldPos.y = enemy.worldPos.y;
-          shot.prevWorldPos.x = enemy.worldPos.x;
-          shot.prevWorldPos.y = enemy.worldPos.y;
-          shot.velocity.x = dir.x * config.enemyProjectileSpeedWorldPerSec;
-          shot.velocity.y = dir.y * config.enemyProjectileSpeedWorldPerSec;
-          shot.remainingLifeSeconds = config.enemyProjectileLifetimeSeconds;
-          shot.maxLifeSeconds = config.enemyProjectileLifetimeSeconds;
-          shot.groundHitbox.cx = shot.worldPos.x;
-          shot.groundHitbox.cy = shot.worldPos.y;
-          shot.groundHitbox.radiusX = config.enemyProjectileRadiusX;
-          shot.groundHitbox.radiusY = config.enemyProjectileRadiusY;
-          enemy.attackCooldownRemainingSeconds = config.skirmisherAttackCooldownSeconds;
-        }
+        const baseAngle = Math.atan2(dir.y, dir.x);
+        const count =
+          typeof config.radialProjectileCount === 'number' &&
+          Number.isFinite(config.radialProjectileCount)
+            ? config.radialProjectileCount
+            : 1;
+        fireRadialPattern(
+          wave,
+          enemy.worldPos,
+          baseAngle,
+          count,
+          config,
+          arenaConfig
+        );
+        enemy.attackCooldownRemainingSeconds = config.skirmisherAttackCooldownSeconds;
       }
     }
 

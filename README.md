@@ -1,6 +1,13 @@
-# War of Five Rifts (FO T-05 Bundle)
+# War of Five Rifts (Project Riftfall)
 
-Bevat het Definitieve Functioneel Ontwerp (**FO T-05** v1.0 voor **War of Five Rifts**, inclusief `War_of_Five_Rifts_FO_T-05_v1.0.xlsx`), de T-05 vijand- & grondvlak-collisionimplementatie, unit-tests (`ATC-05-01` t/m `ATC-05-03` plus T-02, T-03 en T-04 tests) en de charter-/documentatie-handover.
+Isometrische bullethell-arena in TypeScript, Phaser 3 (`pixelArt: true`) en Vite.
 
-- **T-08 (`src/gameplay/spawnDirector.ts`):** Dynamische ring-spawn en wave-director met `ProgressionModifiers` (FO: `Project_Riftfall_FO_T-08_v1.0.xlsx`).
-- Skirmisher fires a pooled radial bullethell pattern on cooldown expiry.
+## Snelle start
+- `npm install`
+- `npm run dev`
+- `npm run verify` (`tsc --noEmit && npm run test:report && npm run build`)
+
+## Hit-feedback (T-09B / REQ-12)
+- Schade op vijanden en speler: rood (`#ef4444`) met `-x`.
+- Toekomstklare hooks in `hitFeedbackSystem.ts` / `HitFeedbackRenderer.ts`: genezing (`+x`, groen `#22c55e`) en schild herladen (`+x`, blauw `#38bdf8`).
+- Grondvlak-splash: dynamische kleur via `resolveProjectilePalette(...)` en dubbele ring + grotere radius bij het uitschakelen van een vijand.

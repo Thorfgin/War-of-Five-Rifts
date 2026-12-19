@@ -45,6 +45,7 @@ import { PlayerMarkerRenderer } from '../render/PlayerMarkerRenderer.js';
 import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
 import { HitFeedbackRenderer } from '../render/HitFeedbackRenderer.js';
+import { OffscreenIndicatorRenderer } from '../render/OffscreenIndicatorRenderer.js';
 import { resolveProjectilePalette } from '../config/projectileVisualConfig.js';
 import { createHitFeedbackSystemState, HitFeedbackSystemState, resetHitFeedbackState, spawnHitFeedback, stepHitFeedback } from '../gameplay/hitFeedbackSystem.js';
 
@@ -68,6 +69,7 @@ export class ArenaScene extends Phaser.Scene {
   private projectileRenderer?: ProjectileRenderer;
   private enemyRenderer?: EnemyRenderer;
   private hitFeedbackRenderer?: HitFeedbackRenderer;
+  private offscreenIndicatorRenderer?: OffscreenIndicatorRenderer;
   private hitFeedbackState: HitFeedbackSystemState = createHitFeedbackSystemState();
   private playerState: MovementState = createInitialMovementState(
     { x: 32, y: 16 },
@@ -113,6 +115,7 @@ export class ArenaScene extends Phaser.Scene {
     const enemyGraphics = this.add.graphics();
     enemyGraphics.setDepth(12);
     this.hitFeedbackRenderer = new HitFeedbackRenderer(this, this.arenaConfig);
+    this.offscreenIndicatorRenderer = new OffscreenIndicatorRenderer(this, this.arenaConfig);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -229,6 +232,10 @@ export class ArenaScene extends Phaser.Scene {
     this.hitFeedbackRenderer?.render(
       this.hitFeedbackState.splashPool.getAllItems(),
       this.hitFeedbackState.popupPool.getAllItems()
+    );
+    this.offscreenIndicatorRenderer?.render(
+      this.waveState.enemyPool.getAllItems(),
+      focusWorld
     );
   }
 

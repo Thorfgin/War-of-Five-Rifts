@@ -84,9 +84,17 @@ export class HitFeedbackRenderer {
       const ratio = Math.max(0, Math.min(1, s.remainingLifeSeconds / s.maxLifeSeconds));
       const screen = worldToScreen(s.worldPos, this.arenaConfig);
       const color = typeof s.colorRgb === 'number' ? s.colorRgb : resolveHitFeedbackColorRgb(s.kind);
-      const radiusPx = Math.max(4, (1.4 - ratio * 0.8) * s.radius * 24);
-      this.graphics.lineStyle(2, color, ratio * 0.9);
-      this.graphics.strokeCircle(Math.round(screen.x), Math.round(screen.y), radiusPx);
+      const sx = Math.round(screen.x);
+      const sy = Math.round(screen.y);
+      const radiusPx = Math.max(4, (1.45 - ratio * 0.85) * s.radius * 24);
+      const lineWidth = s.isKill ? 3.5 : 2;
+      this.graphics.lineStyle(lineWidth, color, Math.min(1, ratio * 0.95));
+      this.graphics.strokeCircle(sx, sy, radiusPx);
+      if (s.isKill) {
+        const innerRadiusPx = Math.max(3, radiusPx * 0.55);
+        this.graphics.lineStyle(2, color, ratio * 0.65);
+        this.graphics.strokeCircle(sx, sy, innerRadiusPx);
+      }
     }
 
     let textIdx = 0;

@@ -389,8 +389,13 @@ export class ArenaScene extends Phaser.Scene {
     const prevPlayerHitsTaken = this.collisionState.playerHitsTaken;
     const enemyItems = this.waveState.enemyPool.getAllItems();
     const prevEnemyHp = new Array<number>(enemyItems.length);
+    const prevEnemyX = new Array<number>(enemyItems.length);
+    const prevEnemyY = new Array<number>(enemyItems.length);
     for (let i = 0; i < enemyItems.length; i += 1) {
-      prevEnemyHp[i] = enemyItems[i].active ? enemyItems[i].hp : 0;
+      const active = enemyItems[i].active;
+      prevEnemyHp[i] = active ? enemyItems[i].hp : 0;
+      prevEnemyX[i] = enemyItems[i].worldPos.x;
+      prevEnemyY[i] = enemyItems[i].worldPos.y;
     }
     this.collisionState = resolveCombatGroundCollisions(
       nextState.groundHitbox,
@@ -404,6 +409,7 @@ export class ArenaScene extends Phaser.Scene {
       this.enemyConfig,
       this.movementConfig
     );
+    const playerPalette = resolveProjectilePalette('player_human');
     for (let i = 0; i < enemyItems.length; i += 1) {
       const e = enemyItems[i];
       const beforeHp = prevEnemyHp[i];
@@ -411,25 +417,19 @@ export class ArenaScene extends Phaser.Scene {
         const afterHp = e.active ? e.hp : 0;
         const dmg = beforeHp - afterHp;
         if (dmg > 0) {
-          const playerPalette = resolveProjectilePalette('player_human');
-          const splashRadius = e.active ? 0.48 : 0.72;
-          const res = spawnHitFeedback(
+          const isKill = !e.active || afterHp <= 0;
+          const pos = isKill ? { x: prevEnemyX[i], y: prevEnemyY[i] } : e.worldPos;
+          spawnHitFeedback(
             this.hitFeedbackState,
-            e.worldPos,
+            pos,
             dmg,
             'enemy_damage',
             this.arenaConfig,
-            playerPalette.glowColor
+            playerPalette.glowColor,
+            isKill
+              ? { radius: 0.88, lifetimeSeconds: 0.58, isKill: true }
+              : { radius: 0.48, lifetimeSeconds: 0.35, isKill: false }
           );
-          if (res.splashSpawned) {
-            const splashes = this.hitFeedbackState.splashPool.getAllItems();
-            for (let sIdx = splashes.length - 1; sIdx >= 0; sIdx -= 1) {
-              if (splashes[sIdx].active && splashes[sIdx].worldPos.x === e.worldPos.x && splashes[sIdx].worldPos.y === e.worldPos.y) {
-                splashes[sIdx].radius = splashRadius;
-                break;
-              }
-            }
-          }
         }
       }
     }

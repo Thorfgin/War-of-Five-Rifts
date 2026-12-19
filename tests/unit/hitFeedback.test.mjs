@@ -77,3 +77,26 @@ test('T-09B: supports dynamic splash color override and kill-splash radius', () 
   const splash = state.splashPool.getAllItems().find((s) => s.active);
   assert.equal(splash?.colorRgb, 0xf97316);
 });
+
+test('T-09B: kill-splash uses larger radius, longer lifetime, and isKill flag', () => {
+  const state = createHitFeedbackSystemState({
+    popupPoolCapacity: 4,
+    splashPoolCapacity: 4,
+    popupLifetimeSeconds: 0.4,
+    splashLifetimeSeconds: 0.35
+  });
+  const res = spawnHitFeedback(
+    state,
+    { x: 12, y: 14 },
+    25,
+    'enemy_damage',
+    undefined,
+    0xf97316,
+    { radius: 0.88, lifetimeSeconds: 0.58, isKill: true }
+  );
+  assert.equal(res.splashSpawned, true);
+  const splash = state.splashPool.getAllItems().find((s) => s.active);
+  assert.equal(splash?.isKill, true);
+  assert.equal(splash?.radius, 0.88);
+  assert.equal(splash?.maxLifeSeconds, 0.58);
+});

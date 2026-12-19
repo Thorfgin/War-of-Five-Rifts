@@ -376,3 +376,41 @@ export function computeEnemyProjectileFadeAlpha(
   }
   return Math.max(0.15, ratio / fadeWindow);
 }
+
+export function fireRadialPattern(
+  wave: EnemyWaveSystemState,
+  origin: WorldPoint,
+  baseAngleRad: number,
+  projectileCount: number,
+  config: EnemyConfig = DEFAULT_ENEMY_CONFIG,
+  arenaConfig: ArenaConfig = DEFAULT_ARENA_CONFIG
+): number {
+  const count = Math.max(1, Math.floor(projectileCount));
+  const step = (Math.PI * 2) / count;
+  let spawned = 0;
+  for (let i = 0; i < count; i++) {
+    const slot = wave.enemyProjectilePool.acquire();
+    if (!slot) {
+      break;
+    }
+    const angle = baseAngleRad + step * i;
+    slot.worldPos.x = origin.x;
+    slot.worldPos.y = origin.y;
+    slot.prevWorldPos.x = origin.x;
+    slot.prevWorldPos.y = origin.y;
+    slot.velocity.x = Math.cos(angle) * config.enemyProjectileSpeedWorldPerSec;
+    slot.velocity.y = Math.sin(angle) * config.enemyProjectileSpeedWorldPerSec;
+    slot.remainingLifeSeconds = config.enemyProjectileLifetimeSeconds;
+    slot.maxLifeSeconds = config.enemyProjectileLifetimeSeconds;
+    slot.groundHitbox.cx = origin.x;
+    slot.groundHitbox.cy = origin.y;
+    slot.groundHitbox.radiusX = config.enemyProjectileRadiusX;
+    slot.groundHitbox.radiusY = config.enemyProjectileRadiusY;
+    if (arenaConfig.cols <= 0 || arenaConfig.rows <= 0) {
+      wave.enemyProjectilePool.release(slot);
+      continue;
+    }
+    spawned += 1;
+  }
+  return spawned;
+}

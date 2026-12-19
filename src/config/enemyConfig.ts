@@ -12,6 +12,8 @@ export interface EnemyConfig {
   skirmisherRadiusX: number;
   skirmisherRadiusY: number;
   skirmisherAttackCooldownSeconds: number;
+  radialProjectileCount: number;
+  radialSpreadRadians: number;
   enemyProjectileSpeedWorldPerSec: number;
   enemyProjectileLifetimeSeconds: number;
   enemyProjectileRadiusX: number;
@@ -34,6 +36,8 @@ export const DEFAULT_ENEMY_CONFIG: EnemyConfig = {
   skirmisherRadiusX: 0.56,
   skirmisherRadiusY: 0.42,
   skirmisherAttackCooldownSeconds: 1.35,
+  radialProjectileCount: 6,
+  radialSpreadRadians: Math.PI * 2,
   enemyProjectileSpeedWorldPerSec: 9.5,
   enemyProjectileLifetimeSeconds: 2.2,
   enemyProjectileRadiusX: 0.2,

@@ -46,6 +46,11 @@ import { ProjectileRenderer } from '../render/ProjectileRenderer.js';
 import { EnemyRenderer } from '../render/EnemyRenderer.js';
 import { HitFeedbackRenderer } from '../render/HitFeedbackRenderer.js';
 import { OffscreenIndicatorRenderer } from '../render/OffscreenIndicatorRenderer.js';
+import { TelegraphRenderer } from '../render/TelegraphRenderer.js';
+import { PlayerHudRenderer } from '../render/PlayerHudRenderer.js';
+import { buildHudModel } from '../ui/hudModel.js';
+import { computeAttackTelegraphs } from '../gameplay/attackTelegraph.js';
+import { SfxController } from '../audio/sfxController.js';
 import { resolveProjectilePalette } from '../config/projectileVisualConfig.js';
 import { createHitFeedbackSystemState, HitFeedbackSystemState, resetHitFeedbackState, spawnHitFeedback, stepHitFeedback } from '../gameplay/hitFeedbackSystem.js';
 
@@ -70,6 +75,11 @@ export class ArenaScene extends Phaser.Scene {
   private enemyRenderer?: EnemyRenderer;
   private hitFeedbackRenderer?: HitFeedbackRenderer;
   private offscreenIndicatorRenderer?: OffscreenIndicatorRenderer;
+  private telegraphRenderer?: TelegraphRenderer;
+  private playerHudRenderer?: PlayerHudRenderer;
+  private runElapsedSeconds = 0;
+  private killCount = 0;
+  private readonly sfxController = new SfxController();
   private hitFeedbackState: HitFeedbackSystemState = createHitFeedbackSystemState();
   private playerState: MovementState = createInitialMovementState(
     { x: 32, y: 16 },
@@ -116,6 +126,8 @@ export class ArenaScene extends Phaser.Scene {
     enemyGraphics.setDepth(12);
     this.hitFeedbackRenderer = new HitFeedbackRenderer(this, this.arenaConfig);
     this.offscreenIndicatorRenderer = new OffscreenIndicatorRenderer(this, this.arenaConfig);
+    this.telegraphRenderer = new TelegraphRenderer(this, this.arenaConfig);
+    this.playerHudRenderer = new PlayerHudRenderer(this);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -164,15 +176,8 @@ export class ArenaScene extends Phaser.Scene {
       this.restartKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
     }
 
-    this.statusText = this.add
-      .text(16, 16, '', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#e2e8f0',
-        backgroundColor: '#0f172a'
-      })
-      .setScrollFactor(0)
-      .setDepth(50);
+    // Legacy top debug bar removed for T-10B bottom split HUD (keep optional reference guarded)
+    this.statusText = undefined;
 
     this.updateStatusHud();
 
@@ -186,6 +191,13 @@ export class ArenaScene extends Phaser.Scene {
 
     this.input.on('pointermove', syncPointer);
     this.input.on('pointerdown', syncPointer);
+    if (this.scale && typeof this.scale.on === 'function') {
+      this.scale.on('resize', () => {
+        if (this.playerState) {
+          this.renderFrame(this.playerState);
+        }
+      });
+    }
 
     const canvas = this.game.canvas;
     if (canvas) {
@@ -236,6 +248,26 @@ export class ArenaScene extends Phaser.Scene {
     this.offscreenIndicatorRenderer?.render(
       this.waveState.enemyPool.getAllItems(),
       focusWorld
+    );
+    this.telegraphRenderer?.render(
+      computeAttackTelegraphs(this.waveState.enemyPool.getAllItems(), focusWorld)
+    );
+    const activeEnemies = this.waveState.enemyPool.getAllItems().filter((e) => e.active).length;
+    this.playerHudRenderer?.render(
+      buildHudModel({
+        hp: this.collisionState.playerHp,
+        maxHp: 100,
+        xp: this.killCount * 25,
+        xpToNext: 100,
+        level: 1 + Math.floor((this.killCount * 25) / 100),
+        riftShards: Math.floor(this.killCount / 2),
+        faction: 'Human',
+        kills: this.killCount,
+        wave: Math.max(1, this.spawnDirectorState.waveIndex + 1),
+        elapsedSeconds: this.runElapsedSeconds,
+        activeEnemies,
+        gameOver: this.collisionState.isGameOver
+      })
     );
   }
 
@@ -425,6 +457,8 @@ export class ArenaScene extends Phaser.Scene {
         const dmg = beforeHp - afterHp;
         if (dmg > 0) {
           const isKill = !e.active || afterHp <= 0;
+          if (isKill) this.killCount += 1;
+          this.sfxController.play(isKill ? 'kill' : 'hit');
           const pos = isKill ? { x: prevEnemyX[i], y: prevEnemyY[i] } : e.worldPos;
           spawnHitFeedback(
             this.hitFeedbackState,

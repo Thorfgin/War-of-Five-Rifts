@@ -76,7 +76,7 @@ export class OffscreenIndicatorRenderer {
     const mapY = margin;
     this.graphics.fillStyle(0x0f172a, 0.78);
     this.graphics.fillRect(mapX, mapY, mapSize, mapSize);
-    this.graphics.lineStyle(1.5, 0x38bdf8, 0.85);
+    this.graphics.lineStyle(1, 0x475569, 0.55);
     this.graphics.strokeRect(mapX, mapY, mapSize, mapSize);
 
     const pts = computeMinimapPoints(enemies, this.arenaConfig);

@@ -49,6 +49,14 @@ import { OffscreenIndicatorRenderer } from '../render/OffscreenIndicatorRenderer
 import { TelegraphRenderer } from '../render/TelegraphRenderer.js';
 import { PlayerHudRenderer } from '../render/PlayerHudRenderer.js';
 import { buildHudModel } from '../ui/hudModel.js';
+import {
+  createRiftShardSystemState,
+  DEFAULT_RIFT_SHARD_CONFIG,
+  resetRiftShardSystemState,
+  spawnRiftShard,
+  updateRiftShards
+} from '../gameplay/riftShardSystem.js';
+import { RiftShardRenderer } from '../render/RiftShardRenderer.js';
 import { computeAttackTelegraphs } from '../gameplay/attackTelegraph.js';
 import { SfxController } from '../audio/sfxController.js';
 import { resolveProjectilePalette } from '../config/projectileVisualConfig.js';
@@ -77,6 +85,8 @@ export class ArenaScene extends Phaser.Scene {
   private offscreenIndicatorRenderer?: OffscreenIndicatorRenderer;
   private telegraphRenderer?: TelegraphRenderer;
   private playerHudRenderer?: PlayerHudRenderer;
+  private riftShardRenderer?: RiftShardRenderer;
+  private readonly shardState = createRiftShardSystemState();
   private runElapsedSeconds = 0;
   private killCount = 0;
   private readonly sfxController = new SfxController();
@@ -128,6 +138,7 @@ export class ArenaScene extends Phaser.Scene {
     this.offscreenIndicatorRenderer = new OffscreenIndicatorRenderer(this, this.arenaConfig);
     this.telegraphRenderer = new TelegraphRenderer(this, this.arenaConfig);
     this.playerHudRenderer = new PlayerHudRenderer(this);
+    this.riftShardRenderer = new RiftShardRenderer(this, this.arenaConfig);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -241,6 +252,11 @@ export class ArenaScene extends Phaser.Scene {
       circular: circularFog
     });
     this.projectileRenderer?.render(this.weaponState.pool.getAllItems());
+    this.riftShardRenderer?.render(
+      this.shardState.shards,
+      focusWorld,
+      DEFAULT_RIFT_SHARD_CONFIG.magnetRadiusTiles
+    );
     this.hitFeedbackRenderer?.render(
       this.hitFeedbackState.splashPool.getAllItems(),
       this.hitFeedbackState.popupPool.getAllItems()
@@ -252,6 +268,7 @@ export class ArenaScene extends Phaser.Scene {
     this.telegraphRenderer?.render(
       computeAttackTelegraphs(this.waveState.enemyPool.getAllItems(), focusWorld)
     );
+    updateRiftShards(this.shardState, focusWorld, 1 / 60, DEFAULT_RIFT_SHARD_CONFIG);
     const activeEnemies = this.waveState.enemyPool.getAllItems().filter((e) => e.active).length;
     this.playerHudRenderer?.render(
       buildHudModel({
@@ -260,7 +277,7 @@ export class ArenaScene extends Phaser.Scene {
         xp: this.killCount * 25,
         xpToNext: 100,
         level: 1 + Math.floor((this.killCount * 25) / 100),
-        riftShards: Math.floor(this.killCount / 2),
+        riftShards: this.shardState.collectedShards,
         faction: 'Human',
         kills: this.killCount,
         wave: Math.max(1, this.spawnDirectorState.waveIndex + 1),
@@ -304,6 +321,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private restartRun(): void {
+    resetRiftShardSystemState(this.shardState);
     const startPos = {
       x: this.arenaConfig.cols * 0.5,
       y: this.arenaConfig.rows * 0.5
@@ -457,9 +475,12 @@ export class ArenaScene extends Phaser.Scene {
         const dmg = beforeHp - afterHp;
         if (dmg > 0) {
           const isKill = !e.active || afterHp <= 0;
-          if (isKill) this.killCount += 1;
-          this.sfxController.play(isKill ? 'kill' : 'hit');
           const pos = isKill ? { x: prevEnemyX[i], y: prevEnemyY[i] } : e.worldPos;
+          if (isKill) {
+            this.killCount += 1;
+            spawnRiftShard(this.shardState, pos, 1, DEFAULT_RIFT_SHARD_CONFIG);
+          }
+          this.sfxController.play(isKill ? 'kill' : 'hit');
           spawnHitFeedback(
             this.hitFeedbackState,
             pos,

@@ -28,15 +28,25 @@ export interface SpawnDirectorConfig {
   readonly maxTargetActive: number;
   readonly burstSize: number;
   readonly ringFadeMarginTiles: number;
+  readonly baseWaveEnemyCount: number;
+  readonly waveGrowthRate: number;
+  readonly minWaveIncrease: number;
+  readonly hpBoostIntervalWaves: number;
+  readonly hpBoostRatePerInterval: number;
 }
 
 export const DEFAULT_SPAWN_DIRECTOR_CONFIG: SpawnDirectorConfig = {
-  baseIntervalSeconds: 1.25,
-  minIntervalSeconds: 0.45,
+  baseIntervalSeconds: 6.0,
+  minIntervalSeconds: 2.5,
   baseTargetActive: 12,
-  maxTargetActive: 32,
-  burstSize: 2,
-  ringFadeMarginTiles: 2.5
+  maxTargetActive: 48,
+  burstSize: 6,
+  ringFadeMarginTiles: 2.5,
+  baseWaveEnemyCount: 6,
+  waveGrowthRate: 0.05,
+  minWaveIncrease: 1,
+  hpBoostIntervalWaves: 5,
+  hpBoostRatePerInterval: 0.05
 };
 
 export interface SpawnDirectorState {
@@ -45,6 +55,7 @@ export interface SpawnDirectorState {
   waveIndex: number;
   spawnCursor: number;
   totalSpawned: number;
+  lastWaveSpawnCount: number;
 }
 
 export function createSpawnDirectorState(): SpawnDirectorState {
@@ -53,8 +64,53 @@ export function createSpawnDirectorState(): SpawnDirectorState {
     cooldownRemainingSeconds: 0,
     waveIndex: 0,
     spawnCursor: 0,
-    totalSpawned: 0
+    totalSpawned: 0,
+    lastWaveSpawnCount: 0
   };
+}
+
+/**
+ * Computes the enemy count for a 1-based wave number:
+ * Wave 1 = baseCount; each subsequent wave increases by at least minWaveIncrease (default 1)
+ * and at least ceil(prevCount * waveGrowthRate) (+5% per wave).
+ */
+export function computeWaveEnemyCount(
+  waveNumber: number,
+  baseCount = DEFAULT_SPAWN_DIRECTOR_CONFIG.baseWaveEnemyCount,
+  growthRate = DEFAULT_SPAWN_DIRECTOR_CONFIG.waveGrowthRate,
+  minIncrease = DEFAULT_SPAWN_DIRECTOR_CONFIG.minWaveIncrease
+): number {
+  const safeWave = Math.max(1, Math.floor(waveNumber));
+  let count = Math.max(1, Math.floor(baseCount));
+  for (let w = 2; w <= safeWave; w += 1) {
+    const delta = Math.max(minIncrease, Math.ceil(count * growthRate));
+    count += delta;
+  }
+  return count;
+}
+
+/**
+ * Computes the HP multiplier for a 1-based wave number:
+ * Every 5 waves (waves 6-10, 11-15, ...), creatures increase in health by 5%.
+ */
+export function computeWaveHpTier(
+  waveNumber: number,
+  intervalWaves = DEFAULT_SPAWN_DIRECTOR_CONFIG.hpBoostIntervalWaves
+): number {
+  const safeWave = Math.max(1, Math.floor(waveNumber));
+  const safeInterval = Math.max(1, Math.floor(intervalWaves));
+  return Math.floor((safeWave - 1) / safeInterval);
+}
+
+export function computeWaveHealthMultiplier(
+  waveNumber: number,
+  intervalWaves = DEFAULT_SPAWN_DIRECTOR_CONFIG.hpBoostIntervalWaves,
+  boostRate = DEFAULT_SPAWN_DIRECTOR_CONFIG.hpBoostRatePerInterval
+): number {
+  const safeWave = Math.max(1, Math.floor(waveNumber));
+  const safeInterval = Math.max(1, Math.floor(intervalWaves));
+  const tiers = Math.floor((safeWave - 1) / safeInterval);
+  return Math.pow(1 + boostRate, tiers);
 }
 
 export function computeDirectorTargetActiveCount(
@@ -64,7 +120,7 @@ export function computeDirectorTargetActiveCount(
   poolConfig: PoolConfig = DEFAULT_POOL_CONFIG
 ): number {
   const threatBonus = Math.max(0, (modifiers.threatLevel - 1) * 3);
-  const timeBonus = Math.min(14, Math.floor(Math.max(0, elapsedSeconds) / 15) * 2);
+  const timeBonus = Math.min(18, Math.floor(Math.max(0, elapsedSeconds) / 15) * 2);
   const rawTarget = (directorConfig.baseTargetActive + threatBonus + timeBonus) *
     Math.max(0.25, modifiers.maxActiveMultiplier);
   const hardPoolCap = Math.max(
@@ -133,32 +189,47 @@ export function stepSpawnDirector(
   const safeDt = Math.max(0, dtSeconds);
   directorState.elapsedSeconds += safeDt;
 
-  if (directorState.cooldownRemainingSeconds > 0) {
-    directorState.cooldownRemainingSeconds = Math.max(
-      0,
-      directorState.cooldownRemainingSeconds - safeDt
-    );
-    return 0;
-  }
-
-  const targetActive = computeDirectorTargetActiveCount(
-    directorState.elapsedSeconds,
-    modifiers,
-    directorConfig,
-    poolConfig
-  );
   const currentActive = waveState.enemyPool.getActiveCount();
-  if (currentActive >= targetActive) {
+  if (directorState.cooldownRemainingSeconds > 0) {
+    // Allow early wave trigger if arena is completely cleared after first wave
+    if (!(currentActive === 0 && directorState.waveIndex >= 1)) {
+      directorState.cooldownRemainingSeconds = Math.max(
+        0,
+        directorState.cooldownRemainingSeconds - safeDt
+      );
+      return 0;
+    }
+  }
+
+  const nextWaveNumber = directorState.waveIndex + 1;
+  const waveCount = computeWaveEnemyCount(
+    nextWaveNumber,
+    directorConfig.baseWaveEnemyCount,
+    directorConfig.waveGrowthRate,
+    directorConfig.minWaveIncrease
+  );
+  const hpMultiplier = computeWaveHealthMultiplier(
+    nextWaveNumber,
+    directorConfig.hpBoostIntervalWaves,
+    directorConfig.hpBoostRatePerInterval
+  );
+
+  const hardPoolCap = Math.max(
+    1,
+    Math.floor(poolConfig.enemyCapacity * Math.min(1, Math.max(0.5, poolConfig.warnUtilizationRatio)))
+  );
+  const availableSlots = Math.max(0, hardPoolCap - currentActive);
+  if (availableSlots <= 0) {
+    // Prevent permanent wave stall when pool is saturated: advance wave tier after short retry window
+    directorState.waveIndex = nextWaveNumber;
+    directorState.lastWaveSpawnCount = 0;
+    directorState.cooldownRemainingSeconds = 2.5;
     return 0;
   }
 
-  const needed = Math.min(
-    directorConfig.burstSize + Math.floor(Math.max(0, modifiers.threatLevel - 1) * 0.5),
-    targetActive - currentActive
-  );
-
+  const toSpawn = Math.min(waveCount, availableSlots);
   let spawned = 0;
-  for (let i = 0; i < needed; i++) {
+  for (let i = 0; i < toSpawn; i++) {
     const angle = directorState.spawnCursor * 2.399963229728653;
     const progress = ((directorState.spawnCursor % 5) / 4) * 0.75 + 0.15;
     const pos = computeRingSpawnPosition(focusWorld, angle, arenaConfig, progress);
@@ -168,17 +239,17 @@ export function stepSpawnDirector(
     if (!entity) {
       break;
     }
+    if (hpMultiplier > 1) {
+      entity.hp = Math.max(1, Math.round(entity.hp * hpMultiplier));
+    }
     spawned += 1;
     directorState.totalSpawned += 1;
   }
 
   if (spawned > 0) {
-    directorState.waveIndex += 1;
-    directorState.cooldownRemainingSeconds = computeDirectorSpawnInterval(
-      directorState.elapsedSeconds,
-      modifiers,
-      directorConfig
-    );
+    directorState.waveIndex = nextWaveNumber;
+    directorState.lastWaveSpawnCount = spawned;
+    directorState.cooldownRemainingSeconds = Math.max(5, spawned);
   }
   return spawned;
 }

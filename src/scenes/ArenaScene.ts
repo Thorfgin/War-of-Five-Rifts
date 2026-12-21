@@ -57,6 +57,16 @@ import {
   updateRiftShards
 } from '../gameplay/riftShardSystem.js';
 import { RiftShardRenderer } from '../render/RiftShardRenderer.js';
+import {
+  applyUpgradeChoice,
+  createLevelUpState,
+  resetLevelUpState,
+  formatUpgradeHistorySummary,
+  getDamageBonusPercent,
+  getMoveSpeedBonusPercent,
+  syncLevelUpTrigger
+} from '../gameplay/levelUpUpgrade.js';
+import { LevelUpUpgradeRenderer } from '../render/LevelUpUpgradeRenderer.js';
 import { computeAttackTelegraphs } from '../gameplay/attackTelegraph.js';
 import { SfxController } from '../audio/sfxController.js';
 import { resolveProjectilePalette } from '../config/projectileVisualConfig.js';
@@ -86,9 +96,14 @@ export class ArenaScene extends Phaser.Scene {
   private telegraphRenderer?: TelegraphRenderer;
   private playerHudRenderer?: PlayerHudRenderer;
   private riftShardRenderer?: RiftShardRenderer;
+  private levelUpRenderer?: LevelUpUpgradeRenderer;
+  private readonly levelUpState = createLevelUpState();
   private readonly shardState = createRiftShardSystemState();
   private runElapsedSeconds = 0;
   private killCount = 0;
+  private readonly playerMaxHp = 100;
+  private upgradeToastUntilSec = 0;
+  private latestUpgradeToastText = '';
   private readonly sfxController = new SfxController();
   private hitFeedbackState: HitFeedbackSystemState = createHitFeedbackSystemState();
   private playerState: MovementState = createInitialMovementState(
@@ -139,6 +154,7 @@ export class ArenaScene extends Phaser.Scene {
     this.telegraphRenderer = new TelegraphRenderer(this, this.arenaConfig);
     this.playerHudRenderer = new PlayerHudRenderer(this);
     this.riftShardRenderer = new RiftShardRenderer(this, this.arenaConfig);
+    this.levelUpRenderer = new LevelUpUpgradeRenderer(this);
     this.enemyRenderer = new EnemyRenderer(
       enemyGraphics,
       this.arenaConfig,
@@ -192,16 +208,51 @@ export class ArenaScene extends Phaser.Scene {
 
     this.updateStatusHud();
 
+    const currentLevelFn = () => 1 + Math.floor((this.killCount * 25) / 100);
+    const selectUpgrade = (picked: 'damage_10' | 'move_speed_10' | 'heal_100') => {
+      this.collisionState.playerHp = applyUpgradeChoice(
+        this.levelUpState,
+        picked,
+        this.collisionState.playerHp,
+        100
+      );
+      const lastEntry = this.levelUpState.history[this.levelUpState.history.length - 1];
+      if (lastEntry) {
+        const totalPct = Math.round((lastEntry.resultingMultiplier - 1) * 1000) / 10;
+        this.latestUpgradeToastText = lastEntry.optionId === 'heal_100'
+          ? `LVL ${lastEntry.level} · HEAL 100%`
+          : `LVL ${lastEntry.level} · ${lastEntry.label} (TOTAL +${totalPct}%)`;
+        this.upgradeToastUntilSec = this.runElapsedSeconds + 3.2;
+      }
+      this.levelUpRenderer?.render(false, currentLevelFn());
+      this.renderFrame(this.playerState);
+    };
     const syncPointer = (pointer: Phaser.Input.Pointer) => {
       this.pointerScreen = { x: pointer.x, y: pointer.y };
-      this.syncPointerWorld();
-      if (this.movementConfig.showDebugCoords) {
-        this.updateStatusHud();
+      if (this.levelUpState.pendingChoice && this.levelUpRenderer) {
+        this.levelUpRenderer.setHover(pointer.x, pointer.y, true, currentLevelFn());
       }
     };
-
+    const handlePointerDown = (pointer: Phaser.Input.Pointer) => {
+      this.pointerScreen = { x: pointer.x, y: pointer.y };
+      if (this.levelUpState.pendingChoice && this.levelUpRenderer) {
+        this.levelUpRenderer.render(true, currentLevelFn());
+        const picked = this.levelUpRenderer.hitTest(pointer.x, pointer.y);
+        if (picked) {
+          selectUpgrade(picked);
+        }
+      }
+    };
     this.input.on('pointermove', syncPointer);
-    this.input.on('pointerdown', syncPointer);
+    this.input.on('pointerdown', handlePointerDown);
+    if (this.input.keyboard && typeof this.input.keyboard.on === 'function') {
+      this.input.keyboard.on('keydown', (event: { key?: string }) => {
+        if (!this.levelUpState.pendingChoice) return;
+        if (event.key === '1') selectUpgrade('damage_10');
+        else if (event.key === '2') selectUpgrade('move_speed_10');
+        else if (event.key === '3') selectUpgrade('heal_100');
+      });
+    }
     if (this.scale && typeof this.scale.on === 'function') {
       this.scale.on('resize', () => {
         if (this.playerState) {
@@ -269,21 +320,37 @@ export class ArenaScene extends Phaser.Scene {
       computeAttackTelegraphs(this.waveState.enemyPool.getAllItems(), focusWorld)
     );
     updateRiftShards(this.shardState, focusWorld, 1 / 60, DEFAULT_RIFT_SHARD_CONFIG);
+    const currentLevelForUpgrade = 1 + Math.floor((this.killCount * 25) / 100);
+    const pendingUpgrade = syncLevelUpTrigger(this.levelUpState, currentLevelForUpgrade);
+    this.levelUpRenderer?.render(pendingUpgrade, currentLevelForUpgrade);
     const activeEnemies = this.waveState.enemyPool.getAllItems().filter((e) => e.active).length;
+    if (this.collisionState.isGameOver && (this.shardState.collectedShards > 0 || this.killCount > 0)) {
+      resetRiftShardSystemState(this.shardState);
+    resetLevelUpState(this.levelUpState);
+    this.levelUpRenderer?.render(false, 1);
+      this.killCount = 0;
+    }
     this.playerHudRenderer?.render(
       buildHudModel({
         hp: this.collisionState.playerHp,
-        maxHp: 100,
+        maxHp: this.playerMaxHp,
         xp: this.killCount * 25,
         xpToNext: 100,
         level: 1 + Math.floor((this.killCount * 25) / 100),
         riftShards: this.shardState.collectedShards,
         faction: 'Human',
         kills: this.killCount,
-        wave: Math.max(1, this.spawnDirectorState.waveIndex + 1),
+        wave: Math.max(1, this.spawnDirectorState.waveIndex),
+        waveCountdownSeconds: this.spawnDirectorState.cooldownRemainingSeconds,
         elapsedSeconds: this.runElapsedSeconds,
         activeEnemies,
-        gameOver: this.collisionState.isGameOver
+        gameOver: this.collisionState.isGameOver,
+        effectiveDamage: 25 * this.levelUpState.modifiers.damageMultiplier,
+        damageBonusPct: getDamageBonusPercent(this.levelUpState),
+        effectiveMoveSpeed: this.movementConfig.moveSpeedWorldPerSec * this.levelUpState.modifiers.moveSpeedMultiplier,
+        moveSpeedBonusPct: getMoveSpeedBonusPercent(this.levelUpState),
+        upgradeHistorySummary: formatUpgradeHistorySummary(this.levelUpState),
+        latestUpgradeToast: this.runElapsedSeconds <= this.upgradeToastUntilSec ? this.latestUpgradeToastText : ''
       })
     );
   }
@@ -322,6 +389,7 @@ export class ArenaScene extends Phaser.Scene {
 
   private restartRun(): void {
     resetRiftShardSystemState(this.shardState);
+    this.killCount = 0;
     const startPos = {
       x: this.arenaConfig.cols * 0.5,
       y: this.arenaConfig.rows * 0.5
@@ -355,6 +423,13 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   public update(_time: number, deltaMs: number): void {
+    if (this.levelUpState.pendingChoice) {
+      const currentLevel = 1 + Math.floor((this.killCount * 25) / 100);
+      this.levelUpRenderer?.render(true, currentLevel);
+      this.renderFrame(this.playerState);
+      return;
+    }
+    this.levelUpRenderer?.render(false, 1 + Math.floor((this.killCount * 25) / 100));
     if (enforceGameOverLock(this.collisionState)) {
       if (this.restartKey && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.restartRun();
@@ -375,12 +450,17 @@ export class ArenaScene extends Phaser.Scene {
     const boundedDeltaMs = Math.min(this.movementConfig.maxDeltaSeconds * 1000, Math.max(0, deltaMs));
     const dtSeconds = boundedDeltaMs / 1000;
 
+    const moveMult = Math.max(0.1, this.levelUpState.modifiers.moveSpeedMultiplier);
+    const effectiveMovementConfig = {
+      ...this.movementConfig,
+      moveSpeedWorldPerSec: this.movementConfig.moveSpeedWorldPerSec * moveMult
+    };
     const nextState = stepMovementState(
       this.playerState,
       input,
       dtSeconds,
       this.arenaConfig,
-      this.movementConfig
+      effectiveMovementConfig
     );
 
     const screenPos = worldToScreen(nextState.position, this.arenaConfig);
@@ -472,9 +552,22 @@ export class ArenaScene extends Phaser.Scene {
       const beforeHp = prevEnemyHp[i];
       if (beforeHp > 0) {
         const afterHp = e.active ? e.hp : 0;
-        const dmg = beforeHp - afterHp;
+        const baseDmg = beforeHp - afterHp;
+        const dmgMult = Math.max(0.1, this.levelUpState.modifiers.damageMultiplier);
+        let dmg = 0;
+        let isKill = !e.active || afterHp <= 0;
+        if (baseDmg > 0) {
+          const bonusDmg = dmgMult > 1 ? Math.max(0, Math.round(baseDmg * (dmgMult - 1))) : 0;
+          if (bonusDmg > 0 && e.active && afterHp > 0) {
+            e.hp = Math.max(0, e.hp - bonusDmg);
+            if (e.hp <= 0) {
+              e.active = false;
+              isKill = true;
+            }
+          }
+          dmg = baseDmg + bonusDmg;
+        }
         if (dmg > 0) {
-          const isKill = !e.active || afterHp <= 0;
           const pos = isKill ? { x: prevEnemyX[i], y: prevEnemyY[i] } : e.worldPos;
           if (isKill) {
             this.killCount += 1;

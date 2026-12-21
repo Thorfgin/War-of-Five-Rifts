@@ -40,3 +40,31 @@ test('ATC-08-02 & 03: stepSpawnDirector respects cooldown and target cap', () =>
   });
   assert.ok(highThreatCap > 12);
 });
+
+
+import {
+  computeWaveEnemyCount,
+  computeWaveHealthMultiplier,
+  computeWaveHpTier
+} from '../../.test-build/src/gameplay/spawnDirector.js';
+
+test('ATC-WAVE-01 & 02: wave count grows +5% (min +1) and HP grows +5% every 5 waves', () => {
+  const w1 = computeWaveEnemyCount(1, 6, 0.05, 1);
+  const w2 = computeWaveEnemyCount(2, 6, 0.05, 1);
+  const w6 = computeWaveEnemyCount(6, 6, 0.05, 1);
+  assert.equal(w1, 6);
+  assert.ok(w2 >= w1 + 1);
+  assert.ok(w6 > w2);
+
+  assert.equal(computeWaveHealthMultiplier(1, 5, 0.05), 1);
+  assert.equal(computeWaveHealthMultiplier(5, 5, 0.05), 1);
+  assert.ok(Math.abs(computeWaveHealthMultiplier(6, 5, 0.05) - 1.05) < 1e-6);
+  assert.ok(Math.abs(computeWaveHealthMultiplier(11, 5, 0.05) - 1.1025) < 1e-6);
+});
+
+test('T-11B / v1.34: computeWaveHpTier aligns with 5-wave HP scaling steps', () => {
+  assert.equal(computeWaveHpTier(1, 5), 0);
+  assert.equal(computeWaveHpTier(5, 5), 0);
+  assert.equal(computeWaveHpTier(6, 5), 1);
+  assert.equal(computeWaveHpTier(11, 5), 2);
+});

@@ -24,3 +24,23 @@ test('T-10B (REQ-11): builds normalized HUD view model with HP/XP ratios and tim
   assert.equal(model.factionLabel, 'Human');
   assert.equal(model.shardsLabel, 'SHARDS 12');
 });
+
+test('T-12: exposes waveCountdownLabel for top-right wave counter', () => {
+  const model = buildHudModel({
+    hp: 100,
+    maxHp: 100,
+    xp: 0,
+    xpToNext: 100,
+    level: 1,
+    riftShards: 0,
+    faction: 'Human',
+    kills: 0,
+    wave: 2,
+    waveCountdownSeconds: 6.4,
+    elapsedSeconds: 5,
+    activeEnemies: 3,
+    gameOver: false
+  });
+  assert.equal(model.waveCountdownSeconds, 7);
+  assert.equal(model.waveCountdownLabel, 'NEXT WAVE 7s');
+});

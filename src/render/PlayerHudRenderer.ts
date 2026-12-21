@@ -38,6 +38,10 @@ export class PlayerHudRenderer {
   private readonly progressionText: HudTextLike;
   private readonly telemetryText: HudTextLike;
   private readonly bannerText: HudTextLike;
+  private readonly waveCountdownText: HudTextLike;
+  private readonly dmgBadgeText: HudTextLike;
+  private readonly spdBadgeText: HudTextLike;
+  private readonly toastText: HudTextLike;
 
   public constructor(private readonly scene: HudSceneLike) {
     this.panelGraphics = scene.add.graphics();
@@ -77,6 +81,40 @@ export class PlayerHudRenderer {
     this.bannerText.setScrollFactor?.(0, 0);
     this.bannerText.setDepth?.(64);
     this.bannerText.setVisible?.(false);
+
+    this.waveCountdownText = scene.add.text(0, 0, '', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#fde68a'
+    });
+    this.waveCountdownText.setScrollFactor?.(0, 0);
+    this.waveCountdownText.setDepth?.(60);
+
+    this.dmgBadgeText = scene.add.text(0, 0, '', {
+      fontFamily: 'monospace',
+      fontSize: '10px',
+      color: '#fb923c'
+    });
+    this.dmgBadgeText.setScrollFactor?.(0, 0);
+    this.dmgBadgeText.setDepth?.(60);
+
+    this.spdBadgeText = scene.add.text(0, 0, '', {
+      fontFamily: 'monospace',
+      fontSize: '10px',
+      color: '#38bdf8'
+    });
+    this.spdBadgeText.setScrollFactor?.(0, 0);
+    this.spdBadgeText.setDepth?.(60);
+
+    this.toastText = scene.add.text(0, 0, '', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#f8fafc'
+    });
+    this.toastText.setOrigin?.(0.5, 0.5);
+    this.toastText.setScrollFactor?.(0, 0);
+    this.toastText.setDepth?.(62);
+    this.toastText.setVisible?.(false);
   }
 
   public render(model: HudViewModel): void {
@@ -136,6 +174,35 @@ export class PlayerHudRenderer {
 
     this.progressionText.setPosition?.(col2X, dockY + 10);
     this.progressionText.setText(`${model.levelLabel} · ${model.shardsLabel}`);
+    const pillY = dockY + 50;
+    g.fillStyle(0x271b12, 0.95);
+    g.fillRect(col2X, pillY - 2, 74, 16);
+    g.lineStyle(1, 0xfb923c, 0.85);
+    g.strokeRect(col2X, pillY - 2, 74, 16);
+    this.dmgBadgeText.setPosition?.(col2X + 6, pillY);
+    this.dmgBadgeText.setText(model.dmgBadge);
+
+    g.fillStyle(0x0c2438, 0.95);
+    g.fillRect(col2X + 82, pillY - 2, 74, 16);
+    g.lineStyle(1, 0x38bdf8, 0.85);
+    g.strokeRect(col2X + 82, pillY - 2, 74, 16);
+    this.spdBadgeText.setPosition?.(col2X + 88, pillY);
+    this.spdBadgeText.setText(model.spdBadge);
+
+    if (model.latestUpgradeToast) {
+      const toastW = Math.min(340, Math.max(180, model.latestUpgradeToast.length * 7 + 24));
+      const toastX = Math.round(dockX + (dockW - toastW) * 0.5);
+      const toastY = dockY - 28;
+      g.fillStyle(0x0f172a, 0.94);
+      g.fillRect(toastX, toastY, toastW, 20);
+      g.lineStyle(1, 0x38bdf8, 0.9);
+      g.strokeRect(toastX, toastY, toastW, 20);
+      this.toastText.setPosition?.(toastX + toastW * 0.5, toastY + 10);
+      this.toastText.setText(model.latestUpgradeToast);
+      this.toastText.setVisible?.(true);
+    } else {
+      this.toastText.setVisible?.(false);
+    }
 
     this.telemetryText.setPosition?.(col3X, dockY + 12);
     this.telemetryText.setText(
@@ -143,6 +210,20 @@ export class PlayerHudRenderer {
 ${model.waveLabel} · ${model.timerLabel}
 ${model.enemiesLabel}`
     );
+
+    // Wave countdown right under the top-right minimap
+    const mmSize = 128;
+    const mmMargin = 12;
+    const wcW = mmSize;
+    const wcH = 26;
+    const wcX = width - mmMargin - wcW;
+    const wcY = mmMargin + mmSize + 6;
+    g.fillStyle(0x0f172a, 0.9);
+    g.fillRect(wcX, wcY, wcW, wcH);
+    g.lineStyle(1, 0xf59e0b, 0.85);
+    g.strokeRect(wcX, wcY, wcW, wcH);
+    this.waveCountdownText.setPosition?.(wcX + 10, wcY + 6);
+    this.waveCountdownText.setText(model.waveCountdownLabel);
 
     // Centered game-over overlay
     if (model.gameOver) {

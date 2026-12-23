@@ -28,7 +28,7 @@ function createMockGraphics() {
   };
 }
 
-test('ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly', () => {
+test('ATC-T-02-03: IsoArenaRenderer initializes and reuses graphics cleanly', () => {
   const cfg = createArenaConfig({
     cols: 8,
     rows: 4,
@@ -52,7 +52,7 @@ test('ATC-02-03: IsoArenaRenderer initializes and reuses graphics cleanly', () =
   assert.equal(mock.getCounts().clears, 2);
 });
 
-test('ATC-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true', () => {
+test('ATC-T-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true', () => {
   const boot = createGameBootstrapConfig();
   assert.equal(boot.pixelArt, true);
   assert.equal(boot.roundPixels, true);
@@ -66,7 +66,7 @@ test('ATC-02-04: Bootstrap config preserves pixelArt: true and roundPixels: true
   assert.equal(phaserCfg.roundPixels, true);
 });
 
-test('ATC-02B-01: 128x128 arena enforces bounded view and viewport-culling', () => {
+test('ATC-T-02-05: 128x128 arena enforces bounded view and viewport-culling', () => {
   const cfg = createArenaConfig({
     cols: 128,
     rows: 128,
@@ -90,7 +90,7 @@ test('ATC-02B-01: 128x128 arena enforces bounded view and viewport-culling', () 
   assert.ok(renderer.getLastTileCount() < 128 * 128);
 });
 
-test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => {
+test('ATC-T-02-06: Circular fog-of-war metrics and radial alpha falloff', () => {
   const cfg = createArenaConfig({ sightRadiusTiles: 15, tileWidth: 32, tileHeight: 16, circularFogOfWar: true });
   const fog = computeCircularFogMetrics({ x: 64, y: 64 }, cfg);
   assert.equal(fog.ellipseWidthPx, 15 * 32);
@@ -115,7 +115,7 @@ test('ATC-02B2-01: Circular fog-of-war metrics and radial alpha falloff', () => 
   assert.ok(mock.getCounts().ellipses >= 1, 'expected at least 1 fog ellipse to be drawn');
 });
 
-test('ATC-02C2-02: Fog overlay depth, entity visibility, and z-depth ordering contract', () => {
+test('ATC-T-02-07: Fog overlay depth, entity visibility, and z-depth ordering contract', () => {
   const cfg = createArenaConfig({
     cols: 64,
     rows: 32,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ObjectPool } from '../../.test-build/src/gameplay/objectPool.js';
 import { DEFAULT_POOL_CONFIG, createPoolConfig } from '../../.test-build/src/config/poolConfig.js';
 
-test('ATC-06-01: ObjectPool reuses slots, tracks telemetry, and handles exhaustion safely', () => {
+test('ATC-T-06-01: ObjectPool reuses slots, tracks telemetry, and handles exhaustion safely', () => {
   const pool = new ObjectPool(
     3,
     () => ({ active: false, id: 0, hp: 0 }),
@@ -35,7 +35,7 @@ test('ATC-06-01: ObjectPool reuses slots, tracks telemetry, and handles exhausti
   assert.equal(pool.getActiveCount(), 0);
 });
 
-test('ATC-06-02: PoolConfig provides >=512 enemy projectile capacity and supports overrides', () => {
+test('ATC-T-06-02: PoolConfig provides >=512 enemy projectile capacity and supports overrides', () => {
   assert.ok(DEFAULT_POOL_CONFIG.enemyProjectileCapacity >= 512);
   assert.ok(DEFAULT_POOL_CONFIG.playerProjectileCapacity >= 200);
 

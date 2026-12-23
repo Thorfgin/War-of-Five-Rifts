@@ -19,7 +19,7 @@ import { ProjectileRenderer } from '../../.test-build/src/render/ProjectileRende
 import { EnemyRenderer } from '../../.test-build/src/render/EnemyRenderer.js';
 import { computeLifetimeFadeAlpha } from '../../.test-build/src/render/ProjectileVisualAtlas.js';
 
-test('ATC-06B-FADE-01: player and enemy projectiles fade out near end of lifetime and recycle cleanly', () => {
+test('ATC-T-06-13: player and enemy projectiles fade out near end of lifetime and recycle cleanly', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
   const moveCfg = createMovementConfig({ maxDeltaSeconds: 0.05 });
   const weaponCfg = createWeaponConfig({

@@ -4,10 +4,7 @@ import { createArenaConfig } from '../../.test-build/src/config/arenaConfig.js';
 import { createEnemyConfig } from '../../.test-build/src/config/enemyConfig.js';
 import { createMovementConfig } from '../../.test-build/src/config/movementConfig.js';
 import { createWeaponConfig } from '../../.test-build/src/config/weaponConfig.js';
-import {
-  createInitialMovementState,
-  stepMovementState
-} from '../../.test-build/src/gameplay/isometricMovement.js';
+import { createInitialMovementState } from '../../.test-build/src/gameplay/isometricMovement.js';
 import {
   createPrimaryWeaponState,
   stepPrimaryWeapon,
@@ -22,7 +19,7 @@ import {
 } from '../../.test-build/src/gameplay/enemySystem.js';
 import { createCombatCollisionState } from '../../.test-build/src/gameplay/groundCollision.js';
 
-test('ATC-05-01: EnemyWaveSystem spawns runner and skirmisher archetypes within pool bounds', () => {
+test('ATC-T-05-01: EnemyWaveSystem spawns runner and skirmisher archetypes within pool bounds', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
   const enemyCfg = createEnemyConfig({ enemyPoolCapacity: 2 });
   const moveCfg = createMovementConfig({ maxDeltaSeconds: 0.05 });
@@ -42,7 +39,7 @@ test('ATC-05-01: EnemyWaveSystem spawns runner and skirmisher archetypes within 
   assert.equal(runner.groundHitbox.cx, runner.worldPos.x);
 });
 
-test('ATC-05-02: skirmisher fires pooled enemy projectiles that recycle on expiry or arena exit', () => {
+test('ATC-T-05-02: skirmisher fires pooled enemy projectiles that recycle on expiry or arena exit', () => {
   const arenaCfg = createArenaConfig({ cols: 30, rows: 30 });
   const enemyCfg = createEnemyConfig({
     skirmisherAttackCooldownSeconds: 0.05,
@@ -69,7 +66,7 @@ test('ATC-05-02: skirmisher fires pooled enemy projectiles that recycle on expir
   assert.equal(wave.enemyProjectilePool.getActiveCount(), 0);
 });
 
-test('ATC-05-03: ground-plane hitbox collisions damage enemies and player with invulnerability window', () => {
+test('ATC-T-05-03: ground-plane hitbox collisions damage enemies and player with invulnerability window', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
   const enemyCfg = createEnemyConfig({
     runnerMaxHp: 20,
@@ -140,7 +137,7 @@ test('ATC-05-03: ground-plane hitbox collisions damage enemies and player with i
   assert.equal(colState.playerHitsTaken, 1);
 });
 
-test('ATC-05-05: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling', () => {
+test('ATC-T-05-04: swept segment-vs-ellipse ground hitbox catches fast projectiles without tunneling', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32 });
   const enemyCfg = createEnemyConfig({ runnerMaxHp: 20 });
   const weaponCfg = createWeaponConfig({

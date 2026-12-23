@@ -9,7 +9,7 @@ import {
   stepEnemies
 } from '../../.test-build/src/gameplay/enemySystem.js';
 
-test('ATC-09-01..03: runner chaser AI, skirmisher radial spread, invalid arena & pool exhaustion', () => {
+test('ATC-T-09-01: runner chaser AI, skirmisher radial spread, invalid arena & pool exhaustion', () => {
   const wave = createEnemyWaveSystemState(DEFAULT_ENEMY_CONFIG);
   const runner = spawnEnemy(wave, 'runner', { x: 10, y: 10 }, DEFAULT_ARENA_CONFIG, DEFAULT_ENEMY_CONFIG);
   const skirmisher = spawnEnemy(wave, 'skirmisher', { x: 20, y: 10 }, DEFAULT_ARENA_CONFIG, DEFAULT_ENEMY_CONFIG);
@@ -46,7 +46,7 @@ test('ATC-09-01..03: runner chaser AI, skirmisher radial spread, invalid arena &
   assert.equal(smallWave.enemyProjectilePool.getActiveCount(), 4);
 });
 
-test('skirmisher cooldown expiry couples into radial pattern using config count', () => {
+test('ATC-T-09-02: skirmisher cooldown expiry couples into radial pattern using config count', () => {
   const cfg = createEnemyConfig({
     skirmisherAttackCooldownSeconds: 0.2,
     radialProjectileCount: 6,
@@ -63,7 +63,7 @@ test('skirmisher cooldown expiry couples into radial pattern using config count'
   assert.ok(skirmisher.attackCooldownRemainingSeconds > 0);
 });
 
-test('skirmisher respects attack range before firing radial pattern', () => {
+test('ATC-T-09-03: skirmisher respects attack range before firing radial pattern', () => {
   const cfg = createEnemyConfig({
     skirmisherAttackCooldownSeconds: 0.2,
     skirmisherAttackRangeWorld: 10,

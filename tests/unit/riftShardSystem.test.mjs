@@ -8,7 +8,7 @@ import {
   updateRiftShards
 } from '../../.test-build/src/gameplay/riftShardSystem.js';
 
-test('T-10 (REQ-04): drops physical shard on kill, pulls within magnet radius, and collects on pickup', () => {
+test('ATC-T-10-01: drops physical shard on kill, pulls within magnet radius, and collects on pickup', () => {
   const state = createRiftShardSystemState();
   const cfg = { ...DEFAULT_RIFT_SHARD_CONFIG, magnetRadiusTiles: 6, pickupRadiusTiles: 1.2, dropGraceSeconds: 0 };
 

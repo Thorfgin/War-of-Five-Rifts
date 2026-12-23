@@ -157,7 +157,7 @@ function createFakeSceneHarness({ fireEnabled = false } = {}) {
   };
 }
 
-test('ATC-SCENE-LOOP-01: continuous wave spawning, pool cap, camera follow, and W->S aim sync', () => {
+test('ATC-T-02-09: continuous wave spawning, pool cap, camera follow, and W->S aim sync', () => {
   const h = createFakeSceneHarness({ fireEnabled: false });
   assert.equal(h.waveState.enemyPool.getActiveCount(), 5);
 

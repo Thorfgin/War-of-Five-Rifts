@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filterEntitiesForFogVisibility } from '../../.test-build/src/gameplay/fogVisibility.js';
 
-test('ATC-FOG-VIS-01: filters out enemies and enemy shots outside circular FoW', () => {
+test('ATC-T-02-12: filters out enemies and enemy shots outside circular FoW', () => {
   const focus = { x: 32, y: 16 };
   const entities = [
     { active: true, position: { x: 34, y: 16 } }, // inside

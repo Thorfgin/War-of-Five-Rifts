@@ -12,7 +12,7 @@ import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.j
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 import { DEFAULT_WEAPON_CONFIG } from '../../.test-build/src/config/weaponConfig.js';
 
-test('ATC-06B-FAN-01: sweeping LMB aim in a half-circle keeps projectiles within sight ellipse and maxRangeTiles', () => {
+test('ATC-T-06-11: sweeping LMB aim in a half-circle keeps projectiles within sight ellipse and maxRangeTiles', () => {
   const weaponCfg = { ...DEFAULT_WEAPON_CONFIG, rangeMode: 'circle_clip', fireCooldownSeconds: 0.02, projectileSpeedWorldPerSec: 40 };
   const state = createPrimaryWeaponState(weaponCfg);
   const player = { x: 64, y: 64 };

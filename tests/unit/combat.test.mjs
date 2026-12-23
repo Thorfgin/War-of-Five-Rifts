@@ -11,7 +11,7 @@ import {
   stepProjectiles
 } from '../../.test-build/src/gameplay/primaryWeapon.js';
 
-test('ATC-04-01: screenToWorld aim vector is unit-length and tracks pointer world position', () => {
+test('ATC-T-04-01: screenToWorld aim vector is unit-length and tracks pointer world position', () => {
   const arenaCfg = createArenaConfig({ cols: 64, rows: 32, tileWidth: 32, tileHeight: 16, originX: 0, originY: 120 });
   const origin = { x: 32, y: 16 };
   const targetScreen = worldToScreen({ x: 42, y: 26 }, arenaCfg);
@@ -26,7 +26,7 @@ test('ATC-04-01: screenToWorld aim vector is unit-length and tracks pointer worl
   assert.deepEqual(samePointAim, { x: 0, y: -1 });
 });
 
-test('ATC-04-02: primary weapon enforces fire cooldown with clamped delta', () => {
+test('ATC-T-04-02: primary weapon enforces fire cooldown with clamped delta', () => {
   const weaponCfg = createWeaponConfig({ fireCooldownSeconds: 0.2, poolCapacity: 16 });
   const moveCfg = createMovementConfig({ maxDeltaSeconds: 0.05 });
   const weapon = createPrimaryWeaponState(weaponCfg);
@@ -47,7 +47,7 @@ test('ATC-04-02: primary weapon enforces fire cooldown with clamped delta', () =
   assert.equal(weapon.pool.getActiveCount(), 2);
 });
 
-test('ATC-04-03: ObjectPool reuses slots, respects capacity, and recycles expired/out-of-bounds projectiles', () => {
+test('ATC-T-04-03: ObjectPool reuses slots, respects capacity, and recycles expired/out-of-bounds projectiles', () => {
   const arenaCfg = createArenaConfig({ cols: 20, rows: 20 });
   const weaponCfg = createWeaponConfig({
     fireCooldownSeconds: 0,

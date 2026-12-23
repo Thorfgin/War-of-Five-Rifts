@@ -16,7 +16,7 @@ function createMockGraphics() {
   };
 }
 
-test('ATC-02C2-03: enemies outside sight radius or in fog are excluded or faded by filterEnemiesForFogRender', () => {
+test('ATC-T-02-08: enemies outside sight radius or in fog are excluded or faded by filterEnemiesForFogRender', () => {
   const cfg = createArenaConfig({
     cols: 64,
     rows: 32,

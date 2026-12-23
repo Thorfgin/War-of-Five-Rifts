@@ -22,7 +22,7 @@ const ATC_FILE_HINTS = {
 };
 
 function getHintForTestcase(testcaseName) {
-  const match = testcaseName.match(/^(ATC-[0-9]+[A-Z0-9]*)/i);
+  const match = testcaseName.match(/^(ATC-(?:T-)?[0-9]+[A-Z0-9]*)/i);
   if (!match) {
     return {
       files: ['src/', 'tests/unit/'],
@@ -41,14 +41,12 @@ function getHintForTestcase(testcaseName) {
 
 function extractFailureDetails(combinedOutput, failedTestTitle) {
   const cleanTitle = failedTestTitle.replace(/\s*\([^)]+\)\s*$/, '').trim();
-  const lines = combinedOutput.split(/\r?\n/);
-
   const actualMatch = combinedOutput.match(/\+ actual\s+- expected\s*\r?\n\s*\+\s*(.+)\s*\r?\n\s*-\s*(.+)/);
-  const errorMatch = combinedOutput.match(/((?:AssertionError|ReferenceError|TypeError|RangeError|Error)(?:\s*\[[^\]]+\])?:[^\r\n]+)/);
+  const errorMatch = combinedOutput.match(/((?:AssertionError|ReferenceError|TypeError|RangeError|Error)(?:\s*\[[^]\n]+\])?:[^\r\n]+)/);
   const repoLocationMatch = combinedOutput.match(/(?:src|tests|scripts)\/[A-Za-z0-9_./-]+\.(?:ts|mjs|js):\d+(?::\d+)?/);
 
-  let cause = '';
-  let fix = '';
+  let cause;
+  let fix;
 
   if (errorMatch && errorMatch[1].includes('window is not defined')) {
     cause =
@@ -184,7 +182,7 @@ if (failedTests.length > 0) {
   mdSections.push('');
   failedTests.forEach((ft, idx) => {
     const idNum = String(idx + 1).padStart(3, '0');
-    const idMatch = ft.match(/^(ATC-[A-Z0-9-]+)/i);
+    const idMatch = ft.match(/^(ATC-(?:T-)?[A-Z0-9-]+)/i);
     const linkedId = idMatch ? idMatch[1] : 'Unit-Test';
     const { cause, fix } = extractFailureDetails(combinedOutput, ft);
 

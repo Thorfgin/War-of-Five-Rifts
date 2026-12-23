@@ -7,7 +7,7 @@ import {
   stepMovementState
 } from '../../.test-build/src/gameplay/isometricMovement.js';
 
-test('ATC-03-01: 8-direction WASD vector has unit length and isometric axis alignment', () => {
+test('ATC-T-03-01: 8-direction WASD vector has unit length and isometric axis alignment', () => {
   const arenaCfg = createArenaConfig({ cols: 128, rows: 128 });
   const moveCfg = createMovementConfig({ moveSpeedTilesPerSec: 10 });
   const start = createInitialMovementState({ x: 64, y: 64 }, arenaCfg, moveCfg);
@@ -34,7 +34,7 @@ test('ATC-03-01: 8-direction WASD vector has unit length and isometric axis alig
   assert.ok(dist > 0 && dist <= 10.01);
 });
 
-test('ATC-03-02: opposing inputs cancel out and movement clamps to arena with ground hitbox', () => {
+test('ATC-T-03-02: opposing inputs cancel out and movement clamps to arena with ground hitbox', () => {
   const arenaCfg = createArenaConfig({ cols: 128, rows: 128 });
   const moveCfg = createMovementConfig({ moveSpeedTilesPerSec: 10 });
   const start = createInitialMovementState({ x: 64, y: 64 }, arenaCfg, moveCfg);
@@ -50,7 +50,7 @@ test('ATC-03-02: opposing inputs cancel out and movement clamps to arena with gr
   assert.equal(idle.position.y, start.position.y);
 });
 
-test('ATC-03-03: diagonal clamping, idle facingWorld preservation, and deltaMs clamping', () => {
+test('ATC-T-03-03: diagonal clamping, idle facingWorld preservation, and deltaMs clamping', () => {
   const arenaCfg = createArenaConfig({ cols: 128, rows: 128 });
   const moveCfg = createMovementConfig({ moveSpeedTilesPerSec: 20, maxDeltaSeconds: 0.1 });
   const nearEdge = createInitialMovementState({ x: 63.5, y: 63.5 }, arenaCfg, moveCfg);

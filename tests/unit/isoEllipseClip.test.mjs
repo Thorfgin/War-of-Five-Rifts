@@ -9,7 +9,7 @@ import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.j
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 import { DEFAULT_WEAPON_CONFIG } from '../../.test-build/src/config/weaponConfig.js';
 
-test('ATC-06B-ISO-CLIP-01: projectiles never stay outside rotated 2:1 FoW ellipse in any direction', () => {
+test('ATC-T-06-08: projectiles never stay outside rotated 2:1 FoW ellipse in any direction', () => {
   const weaponCfg = {
     ...DEFAULT_WEAPON_CONFIG,
     rangeMode: 'circle_clip',

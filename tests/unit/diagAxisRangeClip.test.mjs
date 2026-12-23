@@ -12,7 +12,7 @@ import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.j
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 import { DEFAULT_WEAPON_CONFIG } from '../../.test-build/src/config/weaponConfig.js';
 
-test('ATC-06B-DIAG-WA-SD-01: W+A <> S+D diagonal movement does not let projectiles escape FoW ellipse', () => {
+test('ATC-T-06-10: W+A <> S+D diagonal movement does not let projectiles escape FoW ellipse', () => {
   const weaponCfg = {
     ...DEFAULT_WEAPON_CONFIG,
     rangeMode: 'circle_clip',

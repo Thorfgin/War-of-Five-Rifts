@@ -4,7 +4,7 @@ import { computeFogEntityAlpha, EnemyRenderer } from '../../.test-build/src/rend
 import { createArenaConfig } from '../../.test-build/src/config/arenaConfig.js';
 import { createEnemyConfig } from '../../.test-build/src/config/enemyConfig.js';
 
-test('computeFogEntityAlpha distinguishes shallow vs deep FoW edge enemies', () => {
+test('ATC-T-09-04: computeFogEntityAlpha distinguishes shallow vs deep FoW edge enemies', () => {
   const focusWorld = { x: 16, y: 16 };
   const sightRadiusTiles = 8;
 
@@ -19,7 +19,7 @@ test('computeFogEntityAlpha distinguishes shallow vs deep FoW edge enemies', () 
   assert.equal(outside, 0);
 });
 
-test('EnemyRenderer darkens deeper FoW enemy more strongly than shallow FoW enemy', () => {
+test('ATC-T-09-05: EnemyRenderer darkens deeper FoW enemy more strongly than shallow FoW enemy', () => {
   const calls = [];
   const renderer = new EnemyRenderer(
     {

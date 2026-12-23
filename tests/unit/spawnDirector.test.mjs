@@ -11,7 +11,7 @@ import {
   stepSpawnDirector
 } from '../../.test-build/src/gameplay/spawnDirector.js';
 
-test('ATC-08-01: seedInitialEncounter spawns near player focus ring', () => {
+test('ATC-T-08-01: seedInitialEncounter spawns near player focus ring', () => {
   const waveState = createEnemyWaveSystemState(DEFAULT_ENEMY_CONFIG);
   const focus = { x: 64, y: 64 };
   const seeded = seedInitialEncounter(waveState, focus, DEFAULT_ARENA_CONFIG, DEFAULT_ENEMY_CONFIG);
@@ -24,7 +24,7 @@ test('ATC-08-01: seedInitialEncounter spawns near player focus ring', () => {
   }
 });
 
-test('ATC-08-02 & 03: stepSpawnDirector respects cooldown and target cap', () => {
+test('ATC-T-08-02: stepSpawnDirector respects cooldown and target cap', () => {
   const waveState = createEnemyWaveSystemState(DEFAULT_ENEMY_CONFIG);
   const director = createSpawnDirectorState();
   const focus = { x: 64, y: 64 };
@@ -48,7 +48,7 @@ import {
   computeWaveHpTier
 } from '../../.test-build/src/gameplay/spawnDirector.js';
 
-test('ATC-WAVE-01 & 02: wave count grows +5% (min +1) and HP grows +5% every 5 waves', () => {
+test('ATC-T-08-03: wave count grows +5% (min +1) and HP grows +5% every 5 waves', () => {
   const w1 = computeWaveEnemyCount(1, 6, 0.05, 1);
   const w2 = computeWaveEnemyCount(2, 6, 0.05, 1);
   const w6 = computeWaveEnemyCount(6, 6, 0.05, 1);
@@ -62,7 +62,7 @@ test('ATC-WAVE-01 & 02: wave count grows +5% (min +1) and HP grows +5% every 5 w
   assert.ok(Math.abs(computeWaveHealthMultiplier(11, 5, 0.05) - 1.1025) < 1e-6);
 });
 
-test('T-11B / v1.34: computeWaveHpTier aligns with 5-wave HP scaling steps', () => {
+test('ATC-T-08-04: computeWaveHpTier aligns with 5-wave HP scaling steps', () => {
   assert.equal(computeWaveHpTier(1, 5), 0);
   assert.equal(computeWaveHpTier(5, 5), 0);
   assert.equal(computeWaveHpTier(6, 5), 1);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHudModel, formatRunTimer } from '../../.test-build/src/ui/hudModel.js';
 
-test('T-10B (REQ-11): builds normalized HUD view model with HP/XP ratios and timer', () => {
+test('ATC-T-10C-01: builds normalized HUD view model with HP/XP ratios and timer', () => {
   assert.equal(formatRunTimer(125), '02:05');
   const model = buildHudModel({
     hp: 75,
@@ -25,7 +25,7 @@ test('T-10B (REQ-11): builds normalized HUD view model with HP/XP ratios and tim
   assert.equal(model.shardsLabel, 'SHARDS 12');
 });
 
-test('T-12: exposes waveCountdownLabel for top-right wave counter', () => {
+test('ATC-T-10C-02: exposes waveCountdownLabel for top-right wave counter', () => {
   const model = buildHudModel({
     hp: 100,
     maxHp: 100,

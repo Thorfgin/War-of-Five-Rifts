@@ -12,6 +12,7 @@
 .EXAMPLE
     Vanuit de repo-root (War-of-Five-Rifts):
     powershell -ExecutionPolicy Bypass -File .\scripts\apply-bundle.ps1
+    powershell -ExecutionPolicy Bypass -File .\apply-bundle.ps1
 
 .EXAMPLE
     Vanuit de scripts-map, zonder verify-stap:

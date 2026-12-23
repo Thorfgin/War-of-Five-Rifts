@@ -12,7 +12,7 @@ import {
   resolveHitFeedbackColorRgb
 } from '../../.test-build/src/render/HitFeedbackRenderer.js';
 
-test('T-09B: formats damage (-x), heal (+x), shield reload (+x) and colors accurately', () => {
+test('ATC-T-09-06: formats damage (-x), heal (+x), shield reload (+x) and colors accurately', () => {
   assert.equal(formatHitFeedbackText(15, 'enemy_damage'), '-15');
   assert.equal(formatHitFeedbackText(12, 'player_damage'), '-12');
   assert.equal(formatHitFeedbackText(20, 'heal'), '+20');
@@ -26,7 +26,7 @@ test('T-09B: formats damage (-x), heal (+x), shield reload (+x) and colors accur
   assert.equal(resolveHitFeedbackColorRgb('shield_reload'), 0x38bdf8);
 });
 
-test('T-09B: spawns pooled popup and splash at target worldPos, decays to pool, and resets cleanly', () => {
+test('ATC-T-09-07: spawns pooled popup and splash at target worldPos, decays to pool, and resets cleanly', () => {
   const state = createHitFeedbackSystemState({
     popupPoolCapacity: 2,
     splashPoolCapacity: 2,
@@ -65,7 +65,7 @@ test('T-09B: spawns pooled popup and splash at target worldPos, decays to pool, 
   assert.equal(state.splashPool.getActiveCount(), 0);
 });
 
-test('T-09B: supports dynamic splash color override and kill-splash radius', () => {
+test('ATC-T-09-08: supports dynamic splash color override and kill-splash radius', () => {
   const state = createHitFeedbackSystemState({
     popupPoolCapacity: 4,
     splashPoolCapacity: 4,
@@ -78,7 +78,7 @@ test('T-09B: supports dynamic splash color override and kill-splash radius', () 
   assert.equal(splash?.colorRgb, 0xf97316);
 });
 
-test('T-09B: kill-splash uses larger radius, longer lifetime, and isKill flag', () => {
+test('ATC-T-09-09: kill-splash uses larger radius, longer lifetime, and isKill flag', () => {
   const state = createHitFeedbackSystemState({
     popupPoolCapacity: 4,
     splashPoolCapacity: 4,

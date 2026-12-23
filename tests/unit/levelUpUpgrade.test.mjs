@@ -11,7 +11,7 @@ import {
   syncLevelUpTrigger
 } from '../../.test-build/src/gameplay/levelUpUpgrade.js';
 
-test('T-10 Level-Up: 3 upgrade options apply exact damage, move speed, and heal 100%', () => {
+test('ATC-T-10B-01: 3 upgrade options apply exact damage, move speed, and heal 100%', () => {
   assert.equal(LEVEL_UP_OPTIONS.length, 3);
   const state = createLevelUpState();
   assert.equal(syncLevelUpTrigger(state, 1), false);
@@ -36,7 +36,7 @@ test('T-10 Level-Up: 3 upgrade options apply exact damage, move speed, and heal 
   assert.equal(state.pendingChoice, false);
 });
 
-test('T-10B: tracks cumulative bonus % and historical upgrade log cleanly', () => {
+test('ATC-T-10B-02: tracks cumulative bonus % and historical upgrade log cleanly', () => {
   const state = createLevelUpState();
   applyUpgradeChoice(state, 'damage_10', 100, 120, 2, 12);
   applyUpgradeChoice(state, 'damage_10', 100, 120, 3, 25);

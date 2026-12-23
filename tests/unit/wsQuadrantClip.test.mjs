@@ -12,7 +12,7 @@ import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.j
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 import { DEFAULT_WEAPON_CONFIG } from '../../.test-build/src/config/weaponConfig.js';
 
-test('ATC-06B-WS-01: pure W/S movement with opposite-quadrant aim recycles projectiles cleanly', () => {
+test('ATC-T-06-12: pure W/S movement with opposite-quadrant aim recycles projectiles cleanly', () => {
   const weaponCfg = {
     ...DEFAULT_WEAPON_CONFIG,
     rangeMode: 'circle_clip',

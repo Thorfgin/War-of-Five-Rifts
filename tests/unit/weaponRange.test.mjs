@@ -16,7 +16,7 @@ import {
 import { DEFAULT_ARENA_CONFIG } from '../../.test-build/src/config/arenaConfig.js';
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 
-test('ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180 deg crossings', () => {
+test('ATC-T-06-03: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180 deg crossings', () => {
   const center = { x: 20, y: 20 };
   const radii = { rx: 10, ry: 5 };
 
@@ -27,7 +27,7 @@ test('ATC-06B-R1: computeEllipseExitHitT computes exact t in [0,1] for 0 and 180
   assert.ok(tReverse !== null && Math.abs(tReverse - 0.5) < 1e-6);
 });
 
-test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin on ellipse boundary', () => {
+test('ATC-T-06-04: circle_clip clamps and recycles projectiles with 1.045x margin on ellipse boundary', () => {
   assert.equal(CIRCLE_CLIP_MARGIN_FACTOR, 1.045);
 
   const cfg = createWeaponConfig({
@@ -73,7 +73,7 @@ test('ATC-06B-R2: circle_clip clamps and recycles projectiles with 1.045x margin
   assert.equal(state.pool.getActiveCount(), 0);
 });
 
-test('ATC-06B-R2B: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.045x', () => {
+test('ATC-T-06-05: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.045x', () => {
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
@@ -120,7 +120,7 @@ test('ATC-06B-R2B: pre-scaled isoEllipseRadiusTiles is NOT double-scaled by 1.04
   assert.ok(clippedRadius > 10);
 });
 
-test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling', () => {
+test('ATC-T-06-06: world_range preserves fixed weapon range and % bonus scaling', () => {
   const cfg = createWeaponConfig({
     poolCapacity: 16,
     fireCooldownSeconds: 0.01,
@@ -152,7 +152,7 @@ test('ATC-06B-R3: world_range preserves fixed weapon range and % bonus scaling',
   );
 });
 
-test('ATC-06B-R4: computeIsoEllipseRadiiFromArena and scaleIsoEllipseRadii stay consistent', () => {
+test('ATC-T-06-07: computeIsoEllipseRadiiFromArena and scaleIsoEllipseRadii stay consistent', () => {
   const radii = computeIsoEllipseRadiiFromArena(12, DEFAULT_ARENA_CONFIG);
   assert.ok(radii.rx > radii.ry);
   assert.ok(Math.abs(radii.rx / radii.ry - 2) < 1e-6);

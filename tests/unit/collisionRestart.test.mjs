@@ -13,7 +13,7 @@ import {
   resetRunState
 } from '../../.test-build/src/gameplay/groundCollision.js';
 
-test('ATC-08B-01..04: ground-plane overlap, i-frames, knockback, game-over and restart', () => {
+test('ATC-T-08-05: ground-plane overlap, i-frames, knockback, game-over and restart', () => {
   const hbA = { cx: 10, cy: 10, radiusX: 0.5, radiusY: 0.4 };
   const hbB = { cx: 10.4, cy: 10.2, radiusX: 0.5, radiusY: 0.4 };
   assert.equal(areGroundHitboxesOverlapping(hbA, hbB), true);

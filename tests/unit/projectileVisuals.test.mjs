@@ -10,7 +10,7 @@ import {
   getProjectileFrameDescriptor
 } from '../../.test-build/src/render/ProjectileVisualAtlas.js';
 
-test('ATC-07-01: Projectile visual palettes distinguish player vs enemy factions with pixelArt enabled', () => {
+test('ATC-T-07-01: Projectile visual palettes distinguish player vs enemy factions with pixelArt enabled', () => {
   assert.equal(DEFAULT_PROJECTILE_VISUAL_CONFIG.pixelArt, true);
   const player = resolveProjectilePalette('player_human');
   const runner = resolveProjectilePalette('enemy_runner');
@@ -21,7 +21,7 @@ test('ATC-07-01: Projectile visual palettes distinguish player vs enemy factions
   assert.ok(player.glowRadiusPx > player.coreRadiusPx);
 });
 
-test('ATC-07-02: Frame descriptors and lifetime fade alpha remain deterministic', () => {
+test('ATC-T-07-02: Frame descriptors and lifetime fade alpha remain deterministic', () => {
   const desc = getProjectileFrameDescriptor('player_human');
   assert.equal(desc.frameName, 'proj_player_human_16x16');
   assert.equal(desc.anchorX, 0.5);
@@ -32,7 +32,7 @@ test('ATC-07-02: Frame descriptors and lifetime fade alpha remain deterministic'
   assert.ok(computeLifetimeFadeAlpha(0.0, 2.0) >= 0.15);
 });
 
-test('ATC-07-03: drawProjectileWithGlow skips invisible entities and draws glow + core otherwise', () => {
+test('ATC-T-07-03: drawProjectileWithGlow skips invisible entities and draws glow + core otherwise', () => {
   const calls = [];
   const mockGraphics = {
     fillStyle(color, alpha) {
@@ -64,7 +64,7 @@ test('ATC-07-03: drawProjectileWithGlow skips invisible entities and draws glow 
   assert.ok(calls.some((c) => c[0] === 'strokePoints'));
 });
 
-test('ATC-07-04: ProjectileRenderer works with minimal GraphicsLike mock without fillCircle/strokeCircle', async () => {
+test('ATC-T-07-04: ProjectileRenderer works with minimal GraphicsLike mock without fillCircle/strokeCircle', async () => {
   const { createArenaConfig } = await import('../../.test-build/src/config/arenaConfig.js');
   const { createWeaponConfig } = await import('../../.test-build/src/config/weaponConfig.js');
   const { ProjectileRenderer } = await import('../../.test-build/src/render/ProjectileRenderer.js');

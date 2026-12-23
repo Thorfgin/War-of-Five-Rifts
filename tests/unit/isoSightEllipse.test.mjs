@@ -14,7 +14,7 @@ import {
 import { DEFAULT_MOVEMENT_CONFIG } from '../../.test-build/src/config/movementConfig.js';
 import { DEFAULT_WEAPON_CONFIG } from '../../.test-build/src/config/weaponConfig.js';
 
-test('ATC-06B-ISO-INTERSECT-01: swept intersection clips exits and recycles outside projectiles', () => {
+test('ATC-T-06-09: swept intersection clips exits and recycles outside projectiles', () => {
   const center = { x: 64, y: 64 };
   const spec = createIsoSightEllipseSpec(center, 15, DEFAULT_ARENA_CONFIG, 1.045);
 
